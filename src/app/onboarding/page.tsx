@@ -14,6 +14,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Loader2,
+  AlertCircle,
 } from 'lucide-react'
 
 const styles = {
@@ -37,14 +38,15 @@ const styles = {
     'w-full min-h-[48px] px-4 py-3 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-between border-2 border-amber-500 shadow-xs transition',
   yellowToggleInactive:
     'w-full min-h-[48px] px-4 py-3 rounded-xl bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-between border border-slate-300 transition',
+  errorBanner:
+    'p-3.5 rounded-xl bg-red-50 border border-red-300 text-xs text-red-800 font-medium flex items-start gap-2',
   footerNav: 'flex items-center justify-between gap-3 pt-4 border-t border-slate-100',
   backBtn:
     'min-h-[48px] px-5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-xs flex items-center gap-1.5',
   nextBtn:
-    'flex-1 min-h-[48px] px-6 py-2.5 rounded-xl bg-blue-600 active:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition',
+    'flex-1 min-h-[48px] px-6 py-2.5 rounded-xl bg-blue-600 active:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-60',
 }
 
-// Clean 2-letter state abbreviations only (SC, NC, TX, etc.)
 const US_STATE_OPTIONS = US_STATE_ABBR.map((st) => ({ value: st, label: st }))
 
 const SPECIALTY_OPTIONS = [
@@ -76,9 +78,13 @@ const EQUIPMENT_OPTIONS = [
 
 export default function OnboardingWizardPage() {
   const [step, setStep] = useState(1)
+  const [userId, setUserId] = useState<string | null>(null)
+  const [userEmail, setUserEmail] = useState<string | null>(null)
   const [orgId, setOrgId] = useState<string | null>(null)
+  const [companyName, setCompanyName] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const [phone, setPhone] = useState('')
   const [baseCity, setBaseCity] = useState('')
@@ -112,11 +118,17 @@ export default function OnboardingWizardPage() {
         return
       }
 
+      setUserId(user.id)
+      setUserEmail(user.email ?? null)
+      if (user.user_metadata?.company_name) {
+        setCompanyName(String(user.user_metadata.company_name))
+      }
+
       const { data: profile } = await supabase
         .from('profiles')
         .select('org_id')
         .eq('id', user.id)
-        .single()
+        .maybeSingle()
 
       if (profile?.org_id) {
         setOrgId(profile.org_id)
@@ -127,6 +139,7 @@ export default function OnboardingWizardPage() {
           .single()
 
         if (org) {
+          if (org.name) setCompanyName(org.name)
           if (org.primary_phone) setPhone(org.primary_phone)
           if (org.base_city) setBaseCity(org.base_city)
           if (org.base_state) setBaseState(org.base_state)
@@ -152,35 +165,78 @@ export default function OnboardingWizardPage() {
   }, [router, supabase])
 
   const handleSaveQualification = async (goToVault: boolean) => {
-    if (!orgId) return
+    if (!userId) return
+    setErrorMsg(null)
+
+    const trimmedCompany = companyName.trim()
+    if (!orgId && !trimmedCompany) {
+      setErrorMsg('Please enter your Company / Business Name on Step 1 before saving.')
+      return
+    }
+
     setSaving(true)
 
-    await supabase
+    const payload = {
+      primary_phone: phone,
+      base_city: baseCity,
+      base_state: baseState,
+      base_zip: baseZip,
+      operating_states: willingToTravel
+        ? Array.from(new Set(['ALL', ...operatingStates]))
+        : operatingStates,
+      willing_to_travel: willingToTravel,
+      availability_status: availability,
+      years_experience: yearsExp,
+      specialties,
+      equipment_owned: equipmentOwned,
+      equipment_leased: equipmentLeased,
+      crew_count: crewCount,
+      avg_crew_size: avgCrewSize,
+      min_project_value: minProjectValue,
+      max_project_value: maxProjectValue,
+      onboarding_completed: true,
+    }
+
+    let targetOrgId = orgId
+
+    if (!targetOrgId) {
+      const { data: createdOrgId, error: createOrgError } = await supabase.rpc(
+        'create_onboarding_organization',
+        {
+          p_name: trimmedCompany,
+          p_contact_email: userEmail,
+        }
+      )
+
+      if (createOrgError || !createdOrgId) {
+        setSaving(false)
+        setErrorMsg(
+          `Could not create company profile: ${createOrgError?.message || 'Unknown error'}`
+        )
+        return
+      }
+
+      targetOrgId = createdOrgId as string
+      setOrgId(targetOrgId)
+    }
+
+    const { error: updateOrgError } = await supabase
       .from('organizations')
       .update({
-        primary_phone: phone,
-        base_city: baseCity,
-        base_state: baseState,
-        base_zip: baseZip,
-        operating_states: willingToTravel
-          ? Array.from(new Set(['ALL', ...operatingStates]))
-          : operatingStates,
-        willing_to_travel: willingToTravel,
-        availability_status: availability,
-        years_experience: yearsExp,
-        specialties,
-        equipment_owned: equipmentOwned,
-        equipment_leased: equipmentLeased,
-        crew_count: crewCount,
-        avg_crew_size: avgCrewSize,
-        min_project_value: minProjectValue,
-        max_project_value: maxProjectValue,
-        onboarding_completed: true,
+        ...(trimmedCompany ? { name: trimmedCompany } : {}),
+        ...payload,
       })
-      .eq('id', orgId)
+      .eq('id', targetOrgId)
+
+    if (updateOrgError) {
+      setSaving(false)
+      setErrorMsg(`Could not save qualification profile: ${updateOrgError.message}`)
+      return
+    }
 
     setSaving(false)
     router.push(goToVault ? '/dashboard' : '/jobs')
+    router.refresh()
   }
 
   if (loading) {
@@ -217,17 +273,37 @@ export default function OnboardingWizardPage() {
 
       <main className={styles.container}>
         <div className={styles.card}>
+          {errorMsg && (
+            <div className={styles.errorBanner}>
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {step === 1 && (
             <>
               <div>
                 <span className={styles.stepBadge}>
                   <MapPin className="w-3.5 h-3.5" /> Step 1 of 4 • ~45 Seconds
                 </span>
-                <h1 className={styles.stepTitle}>Home Base & Service Territory</h1>
+                <h1 className={styles.stepTitle}>Home Base &amp; Service Territory</h1>
                 <p className={styles.stepSub}>
                   Select your home base and use the scrollable dropdown to pick all U.S. states you cover.
                 </p>
               </div>
+
+              {!orgId && (
+                <div>
+                  <label className={styles.label}>Company / Business Name *</label>
+                  <input
+                    type="text"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="e.g. Palmetto Directional Boring LLC"
+                    className={styles.input}
+                  />
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
@@ -334,7 +410,7 @@ export default function OnboardingWizardPage() {
                 <span className={styles.stepBadge}>
                   <Wrench className="w-3.5 h-3.5" /> Step 2 of 4 • ~45 Seconds
                 </span>
-                <h1 className={styles.stepTitle}>Trades & Equipment Fleet</h1>
+                <h1 className={styles.stepTitle}>Trades &amp; Equipment Fleet</h1>
                 <p className={styles.stepSub}>
                   Open each dropdown to search and check off your trades and heavy equipment.
                 </p>
@@ -372,7 +448,7 @@ export default function OnboardingWizardPage() {
                 <span className={styles.stepBadge}>
                   <Users className="w-3.5 h-3.5" /> Step 3 of 4 • ~30 Seconds
                 </span>
-                <h1 className={styles.stepTitle}>Crew & Project Size Capacity</h1>
+                <h1 className={styles.stepTitle}>Crew &amp; Project Size Capacity</h1>
                 <p className={styles.stepSub}>
                   Use the dropdowns below to set your workforce capacity and project budget range.
                 </p>
@@ -449,7 +525,7 @@ export default function OnboardingWizardPage() {
             <>
               <div>
                 <span className={styles.stepBadge}>
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Step 4 of 4 • Review & Finish
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Step 4 of 4 • Review &amp; Finish
                 </span>
                 <h1 className={styles.stepTitle}>Qualification Profile Ready!</h1>
                 <p className={styles.stepSub}>
@@ -457,9 +533,22 @@ export default function OnboardingWizardPage() {
                 </p>
               </div>
 
+              {!orgId && (
+                <div>
+                  <label className={styles.label}>Company / Business Name *</label>
+                  <input
+                    type="text"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="e.g. Palmetto Directional Boring LLC"
+                    className={styles.input}
+                  />
+                </div>
+              )}
+
               <div className="max-h-48 overflow-y-auto p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5 text-xs text-slate-700">
                 <p>
-                  <strong className="text-slate-900">Home Base & States:</strong>{' '}
+                  <strong className="text-slate-900">Home Base &amp; States:</strong>{' '}
                   {baseCity || 'Base'}, {baseState} • Covers:{' '}
                   {operatingStates.join(', ') || baseState}
                   {willingToTravel ? ' (+ Nationwide Travel)' : ''}
@@ -477,7 +566,7 @@ export default function OnboardingWizardPage() {
                   {equipmentLeased.join(', ') || 'None listed'}
                 </p>
                 <p>
-                  <strong className="text-slate-900">Crew & Project Range:</strong>{' '}
+                  <strong className="text-slate-900">Crew &amp; Project Range:</strong>{' '}
                   {crewCount} Crew(s) ({avgCrewSize} workers/crew) • $
                   {minProjectValue.toLocaleString()} – ${maxProjectValue.toLocaleString()}
                 </p>
@@ -503,7 +592,7 @@ export default function OnboardingWizardPage() {
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <>
-                      <span>Save & Upload Compliance Docs Now</span>
+                      <span>Save &amp; Upload Compliance Docs Now</span>
                       <ArrowRight className="w-4 h-4 text-amber-300" />
                     </>
                   )}
@@ -515,7 +604,7 @@ export default function OnboardingWizardPage() {
                   onClick={() => handleSaveQualification(false)}
                   className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-xs"
                 >
-                  Save Profile & Return to Public Job Board
+                  Save Profile &amp; Return to Public Job Board
                 </button>
               </div>
             </>
