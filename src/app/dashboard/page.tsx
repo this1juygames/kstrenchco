@@ -59,6 +59,7 @@ export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null)
   const [orgId, setOrgId] = useState<string | null>(null)
   const [isCompliant, setIsCompliant] = useState(false)
+  const [expiredDocNames, setExpiredDocNames] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
 
   // Assigned Jobs & Invoices State
@@ -100,12 +101,17 @@ export default function DashboardPage() {
     if (profile?.org_id) {
       setOrgId(profile.org_id)
 
-      const [orgRes, jobsRes, invRes] = await Promise.all([
+      const today = new Date().toISOString().split("T")[0]
+      const [orgRes, docsRes, jobsRes, invRes] = await Promise.all([
         supabase
           .from('organizations')
           .select('is_compliant')
           .eq('id', profile.org_id)
           .single(),
+        supabase
+          .from('compliance_docs')
+          .select('doc_type, expiration_date, status')
+          .eq('org_id', profile.org_id),
         supabase
           .from('jobs')
           .select('id, title, location, estimated_budget, status')
@@ -118,6 +124,12 @@ export default function DashboardPage() {
       ])
 
       if (orgRes.data) setIsCompliant(Boolean(orgRes.data.is_compliant))
+      if (docsRes.data) {
+        const expired = (docsRes.data as { doc_type: string; expiration_date: string | null }[])
+          .filter((d) => d.expiration_date && d.expiration_date < today)
+          .map((d) => d.doc_type)
+        setExpiredDocNames(expired)
+      }
 
       if (jobsRes.data) {
         setMyJobs(jobsRes.data as AssignedJob[])
@@ -138,6 +150,15 @@ export default function DashboardPage() {
   const handleSubmitInvoice = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!orgId || !selectedJobId || !invoiceNumber || !invoiceAmount) return
+
+    if (!isCompliant || expiredDocNames.length > 0) {
+      setInvMsg(
+        expiredDocNames.length > 0
+          ? `Invoice Blocked: Your ${expiredDocNames.join(", ")} has expired. Upload your renewal in the Compliance Vault above before submitting an invoice.`
+          : "Invoice Blocked: All 4 compliance documents (W-9, COI, License, NDA) must be Approved in your Compliance Vault before submitting an invoice."
+      )
+      return
+    }
 
     setSubmittingInv(true)
     setInvMsg(null)
@@ -215,6 +236,13 @@ export default function DashboardPage() {
             >
               <UserCheck className="w-4 h-4 text-blue-600" />
               <span className="hidden sm:inline">Edit Capabilities</span>
+            </button>
+            <button
+              onClick={() => router.push('/dashboard/jobs')}
+              className={styles.secondaryNavBtn}
+            >
+              <Briefcase className="w-4 h-4 text-blue-600" />
+              <span>My Jobs</span>
             </button>
             <button
               onClick={() => router.push('/jobs')}

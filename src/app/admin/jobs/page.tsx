@@ -198,11 +198,16 @@ export default function AdminJobsPage() {
     await Promise.all([
       supabase.from('job_bids').update({ status: 'Awarded' }).eq('id', bid.id),
       supabase
+        .from('job_bids')
+        .update({ status: 'Not_Selected' })
+        .eq('job_id', bid.job_id)
+        .neq('id', bid.id),
+      supabase
         .from('jobs')
         .update({ assigned_org_id: bid.org_id, status: 'Assigned' })
         .eq('id', bid.job_id),
     ])
-    setFeedback('✓ Bid awarded and subcontractor assigned to job.')
+    setFeedback('✓ Bid awarded, competing bids closed, and subcontractor assigned to job.')
     await loadJobsData()
   }
 

@@ -16,6 +16,10 @@ import {
   UserCheck,
   Sparkles,
   PlusCircle,
+  Lock,
+  FileText,
+  Calendar,
+  Clock,
 } from 'lucide-react'
 
 const styles = {
@@ -28,11 +32,11 @@ const styles = {
   brandSub: 'text-[11px] text-slate-500',
   navGroup: 'flex items-center gap-2',
   primaryBtn:
-    'min-h-[42px] px-3.5 py-2 rounded-lg bg-blue-600 active:bg-blue-700 md:hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition',
+    'min-h-[44px] px-3.5 py-2 rounded-lg bg-blue-600 active:bg-blue-700 md:hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition',
   secondaryBtn:
-    'min-h-[42px] px-3 py-2 rounded-lg bg-white border border-slate-300 active:bg-slate-100 md:hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition',
+    'min-h-[44px] px-3 py-2 rounded-lg bg-white border border-slate-300 active:bg-slate-100 md:hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition',
   yellowBadgeBtn:
-    'min-h-[42px] px-3 py-2 rounded-lg bg-amber-400 active:bg-amber-500 md:hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-xs transition',
+    'min-h-[44px] px-3 py-2 rounded-lg bg-amber-400 active:bg-amber-500 md:hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-xs transition',
   heroBanner: 'bg-blue-700 text-white border-b-4 border-amber-400',
   heroInner: 'max-w-5xl mx-auto px-4 py-6 sm:py-8 flex flex-col gap-3',
   heroPill:
@@ -41,10 +45,14 @@ const styles = {
   heroSub: 'text-xs sm:text-sm text-blue-100 max-w-2xl leading-relaxed',
   mainContainer: 'max-w-5xl mx-auto px-4 pt-5 space-y-5',
   filterBar:
-    'bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-3',
+    'bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs grid grid-cols-1 sm:grid-cols-4 gap-3',
   searchInputWrap: 'relative sm:col-span-2',
   searchInput:
     'w-full min-h-[46px] pl-9 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white',
+  selectInput:
+    'w-full min-h-[46px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white',
+  inputField:
+    'w-full min-h-[46px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white',
   jobList: 'flex flex-col gap-4',
   jobCard:
     'bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-xs flex flex-col gap-4 transition md:hover:border-blue-300',
@@ -60,9 +68,24 @@ const styles = {
     'pt-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3',
   bidBtn:
     'w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-lg bg-blue-600 active:bg-blue-700 md:hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-xs transition',
+  lockedBidBtn:
+    'w-full sm:w-auto min-h-[46px] px-4 py-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-semibold text-xs flex items-center justify-center gap-2 transition hover:bg-amber-100',
   contactBtn:
     'w-full sm:w-auto min-h-[46px] px-4 py-2.5 rounded-lg bg-white border border-slate-300 active:bg-slate-100 md:hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-2 transition',
 }
+
+const TRADE_FILTERS = [
+  'Directional Boring / HDD',
+  'Open-Cut Trenching',
+  'Utility / Conduit Installation',
+  'Fiber / Low-Voltage Splicing & Pulling',
+  'Excavation & Site Grading',
+  'Storm Drain & Water Main',
+  'Concrete & Asphalt Restoration',
+  'Vacuum Potholing & Hydro-Excavation',
+  'Hauling & Dump Services',
+  'Rock Trenching & Sawing',
+]
 
 interface JobListing {
   id: string
@@ -81,18 +104,25 @@ export default function PublicJobBoardPage() {
   const [jobs, setJobs] = useState<JobListing[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedState, setSelectedState] = useState('ALL')
+  const [selectedTrade, setSelectedTrade] = useState('ALL')
   const [userId, setUserId] = useState<string | null>(null)
   const [userRole, setUserRole] = useState<string | null>(null)
   const [orgId, setOrgId] = useState<string | null>(null)
   const [orgStates, setOrgStates] = useState<string[]>([])
+  const [orgSpecialties, setOrgSpecialties] = useState<string[]>([])
   const [orgCompliant, setOrgCompliant] = useState(false)
   const [onboardingDone, setOnboardingDone] = useState(false)
-  const [activeActionJob, setActiveActionJob] = useState<{
+
+  const [activeDrawer, setActiveDrawer] = useState<{
     job: JobListing
-    type: 'bid' | 'contact'
+    tab: 'bid' | 'contact'
   } | null>(null)
+
   const [bidAmount, setBidAmount] = useState('')
+  const [proposedStart, setProposedStart] = useState('')
+  const [estimatedDays, setEstimatedDays] = useState('')
   const [noteText, setNoteText] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
 
   const router = useRouter()
@@ -125,12 +155,13 @@ export default function PublicJobBoardPage() {
           setOrgId(profile.org_id)
           const { data: org } = await supabase
             .from('organizations')
-            .select('operating_states, is_compliant, onboarding_completed')
+            .select('operating_states, specialties, is_compliant, onboarding_completed')
             .eq('id', profile.org_id)
             .single()
 
           if (org) {
             setOrgStates(org.operating_states || [])
+            setOrgSpecialties(org.specialties || [])
             setOrgCompliant(Boolean(org.is_compliant))
             setOnboardingDone(Boolean(org.onboarding_completed))
           }
@@ -141,51 +172,71 @@ export default function PublicJobBoardPage() {
     fetchBoardData()
   }, [supabase])
 
-  const handleJobAction = (job: JobListing, actionType: 'bid' | 'contact') => {
+  const isAdmin = userRole === 'Admin' || userRole === 'Internal_Admin'
+  const canPlaceBid = Boolean(userId && (orgCompliant || isAdmin))
+
+  const handleOpenDrawer = (job: JobListing, tab: 'bid' | 'contact') => {
     setActionMessage(null)
     if (!userId) {
-      router.push(`/login?mode=signup&next=/jobs&action=${actionType}&jobId=${job.id}`)
+      router.push(`/login?mode=signup&next=/jobs&action=${tab}&jobId=${job.id}`)
       return
     }
 
-    if (!onboardingDone && userRole !== 'Admin') {
+    if (!onboardingDone && !isAdmin) {
       router.push('/onboarding')
       return
     }
 
-    setActiveActionJob({ job, type: actionType })
+    setActiveDrawer({ job, tab })
   }
 
-  const handleSubmitModal = async (e: React.FormEvent) => {
+  const handleSubmitDrawer = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!activeActionJob || !userId || !orgId) return
+    if (!activeDrawer || !userId || !orgId) return
 
-    if (activeActionJob.type === 'bid' && !orgCompliant && userRole !== 'Admin') {
+    if (activeDrawer.tab === 'bid' && !canPlaceBid) {
       setActionMessage(
-        'Strict Compliance Gate: Please upload your W-9, COI, and Trade License in your Compliance Vault before placing a binding bid.'
+        'Compliance Gatekeeper: Complete and get approval for your W-9, COI, Trade License, and NDA before placing a binding bid.'
       )
       return
     }
 
-    if (activeActionJob.type === 'bid') {
+    setSubmitting(true)
+    setActionMessage(null)
+
+    if (activeDrawer.tab === 'bid') {
+      const scheduleParts = [
+        proposedStart ? `Proposed Start: ${proposedStart}` : null,
+        estimatedDays ? `Est. Duration: ${estimatedDays} day(s)` : null,
+      ].filter(Boolean)
+
+      const formattedNotes =
+        scheduleParts.length > 0
+          ? `[${scheduleParts.join(' • ')}] ${noteText.trim()}`
+          : noteText.trim()
+
       const { error } = await supabase.from('job_bids').insert({
-        job_id: activeActionJob.job.id,
+        job_id: activeDrawer.job.id,
         org_id: orgId,
         bid_amount: Number(bidAmount),
-        notes: noteText,
+        notes: formattedNotes,
         status: 'Submitted',
       })
+
+      setSubmitting(false)
       if (error) {
         setActionMessage(`Error saving bid: ${error.message}`)
         return
       }
     } else {
       const { error } = await supabase.from('job_messages').insert({
-        job_id: activeActionJob.job.id,
+        job_id: activeDrawer.job.id,
         sender_id: userId,
         message_type: 'RFI',
-        content: noteText,
+        content: noteText.trim(),
       })
+
+      setSubmitting(false)
       if (error) {
         setActionMessage(`Error sending message: ${error.message}`)
         return
@@ -193,25 +244,29 @@ export default function PublicJobBoardPage() {
     }
 
     setActionMessage(
-      activeActionJob.type === 'bid'
-        ? `✓ Bid of $${Number(bidAmount).toLocaleString()} saved to your profile & sent to K.S. Trencho!`
-        : '✓ Question saved & sent directly to Kyle, Kathy, and Will!'
+      activeDrawer.tab === 'bid'
+        ? `✓ Bid of $${Number(bidAmount).toLocaleString()} submitted to K.S. Trenchco!`
+        : '✓ Question sent directly to Kyle, Kathy, and Will!'
     )
     setTimeout(() => {
-      setActiveActionJob(null)
+      setActiveDrawer(null)
       setBidAmount('')
+      setProposedStart('')
+      setEstimatedDays('')
       setNoteText('')
       setActionMessage(null)
-    }, 1800)
+    }, 1600)
   }
 
   const filteredJobs = jobs.filter((j) => {
     const matchesState = selectedState === 'ALL' || j.job_state === selectedState
+    const matchesTrade =
+      selectedTrade === 'ALL' || j.required_specialties?.includes(selectedTrade)
     const matchesText =
       j.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       j.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       j.location?.toLowerCase().includes(searchQuery.toLowerCase())
-    return matchesState && matchesText
+    return matchesState && matchesTrade && matchesText
   })
 
   return (
@@ -223,7 +278,7 @@ export default function PublicJobBoardPage() {
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h1 className={styles.brandTitle}>K.S. Trencho</h1>
+              <h1 className={styles.brandTitle}>K.S. Trenchco</h1>
               <p className={styles.brandSub}>Nationwide Subcontractor Network</p>
             </div>
           </div>
@@ -246,7 +301,7 @@ export default function PublicJobBoardPage() {
               </>
             ) : (
               <>
-                {userRole === 'Admin' && (
+                {isAdmin && (
                   <button
                     onClick={() => router.push('/admin/subcontractors')}
                     className={styles.yellowBadgeBtn}
@@ -280,15 +335,38 @@ export default function PublicJobBoardPage() {
             <Sparkles className="w-3.5 h-3.5" /> Public Job Feed • Browse Freely
           </span>
           <h2 className={styles.heroTitle}>
-            Open Utility, Boring & Excavation Contracts
+            Open Utility, Boring &amp; Excavation Contracts
           </h2>
           <p className={styles.heroSub}>
-            Browse active K.S. Trencho projects across the United States. Create a qualified subcontractor profile in under 5 minutes to place bids or message project managers.
+            Browse active K.S. Trenchco projects across the United States. Create a qualified subcontractor profile in under 5 minutes to inspect scopes, ask RFIs, and place bids.
           </p>
         </div>
       </section>
 
       <main className={styles.mainContainer}>
+        {userId && !isAdmin && !orgCompliant && (
+          <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs sm:text-sm font-extrabold text-amber-950">
+                  Compliance Gatekeeper Active • Bidding Locked
+                </p>
+                <p className="text-xs text-amber-900 mt-0.5">
+                  You can inspect open job scopes and ask questions freely. Complete your W-9, COI, Trade License, and NDA in the Compliance Vault to unlock bidding.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push('/dashboard')}
+              className="min-h-[44px] px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs shrink-0 transition"
+            >
+              Complete Compliance →
+            </button>
+          </div>
+        )}
+
         <div className={styles.filterBar}>
           <div className={styles.searchInputWrap}>
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
@@ -301,6 +379,19 @@ export default function PublicJobBoardPage() {
             />
           </div>
 
+          <select
+            value={selectedTrade}
+            onChange={(e) => setSelectedTrade(e.target.value)}
+            className={styles.selectInput}
+          >
+            <option value="ALL">All Trade Specialties</option>
+            {TRADE_FILTERS.map((trade) => (
+              <option key={trade} value={trade}>
+                {trade}
+              </option>
+            ))}
+          </select>
+
           <StateSelectDropdown
             value={selectedState}
             onChange={setSelectedState}
@@ -310,167 +401,316 @@ export default function PublicJobBoardPage() {
         </div>
 
         <div className={styles.jobList}>
-          {filteredJobs.map((job) => {
-            const isStateMatch =
-              orgStates.includes('ALL') || orgStates.includes(job.job_state)
+          {filteredJobs.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+              No open jobs match your current filters.
+            </div>
+          ) : (
+            filteredJobs.map((job) => {
+              const isStateMatch =
+                orgStates.includes('ALL') || orgStates.includes(job.job_state)
+              const isTradeMatch =
+                orgSpecialties.length > 0 &&
+                job.required_specialties?.some((sp) => orgSpecialties.includes(sp))
 
-            return (
-              <article key={job.id} className={styles.jobCard}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className={styles.stateBadge}>
-                      <MapPin className="w-3.5 h-3.5" />
-                      {job.location || `${job.job_city}, ${job.job_state}`}
-                    </span>
-                    {userId && isStateMatch && (
-                      <span className={styles.matchBadge}>
-                        ★ Matches Your Service Area
+              return (
+                <article key={job.id} className={styles.jobCard}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={styles.stateBadge}>
+                        <MapPin className="w-3.5 h-3.5" />
+                        {job.location || `${job.job_city}, ${job.job_state}`}
                       </span>
+                      {userId && (isStateMatch || isTradeMatch) && (
+                        <span className={styles.matchBadge}>
+                          ★ Matches Your Profile
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="text-sm font-extrabold text-blue-700 flex items-center">
+                      <DollarSign className="w-4 h-4 text-amber-500" />
+                      Est. ${Number(job.estimated_budget || 0).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900">
+                      {job.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
+                      {job.description}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    {job.required_specialties?.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        {job.required_specialties.map((spec) => (
+                          <span key={spec} className={styles.tagChip}>
+                            {spec}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {job.required_equipment?.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0 mr-1" />
+                        {job.required_equipment.map((eq) => (
+                          <span key={eq} className={styles.equipChip}>
+                            {eq}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
 
-                  <span className="text-sm font-extrabold text-blue-700 flex items-center">
-                    <DollarSign className="w-4 h-4 text-amber-500" />
-                    Est. ${Number(job.estimated_budget || 0).toLocaleString()}
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                    {job.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
-                    {job.description}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  {job.required_specialties?.length > 0 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                      {job.required_specialties.map((spec) => (
-                        <span key={spec} className={styles.tagChip}>
-                          {spec}
-                        </span>
-                      ))}
+                  <div className={styles.cardFooter}>
+                    <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+                      <Users className="w-4 h-4 text-blue-600" />
+                      <span>Min. {job.min_crews_needed || 1} Crew(s) Required</span>
                     </div>
-                  )}
 
-                  {job.required_equipment?.length > 0 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                      <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0 mr-1" />
-                      {job.required_equipment.map((eq) => (
-                        <span key={eq} className={styles.equipChip}>
-                          {eq}
-                        </span>
-                      ))}
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                      <button
+                        onClick={() => handleOpenDrawer(job, 'contact')}
+                        className={styles.contactBtn}
+                      >
+                        <FileText className="w-4 h-4 text-blue-600" />
+                        <span>View Scope &amp; Ask RFI</span>
+                      </button>
+
+                      {userId && !canPlaceBid ? (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDrawer(job, 'bid')}
+                          className={styles.lockedBidBtn}
+                        >
+                          <Lock className="w-4 h-4 text-amber-700" />
+                          <span>Verify Docs to Bid</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleOpenDrawer(job, 'bid')}
+                          className={styles.bidBtn}
+                        >
+                          <Gavel className="w-4 h-4 text-amber-300" />
+                          <span>Place a Bid</span>
+                        </button>
+                      )}
                     </div>
-                  )}
-                </div>
-
-                <div className={styles.cardFooter}>
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                    <Users className="w-4 h-4 text-blue-600" />
-                    <span>Min. {job.min_crews_needed || 1} Crew(s) Required</span>
                   </div>
-
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                    <button
-                      onClick={() => handleJobAction(job, 'contact')}
-                      className={styles.contactBtn}
-                    >
-                      <MessageSquare className="w-4 h-4 text-blue-600" />
-                      <span>Contact / Ask Question</span>
-                    </button>
-                    <button
-                      onClick={() => handleJobAction(job, 'bid')}
-                      className={styles.bidBtn}
-                    >
-                      <Gavel className="w-4 h-4 text-amber-300" />
-                      <span>Place a Bid</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
-            )
-          })}
+                </article>
+              )
+            })
+          )}
         </div>
       </main>
 
-      {activeActionJob && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-                  {activeActionJob.type === 'bid' ? 'Submit Official Bid' : 'Send Job RFI / Question'}
-                </span>
-                <h4 className="text-base font-bold text-slate-900">
-                  {activeActionJob.job.title}
-                </h4>
-              </div>
-              <button
-                onClick={() => setActiveActionJob(null)}
-                className="text-xs font-semibold text-slate-400 hover:text-slate-700 px-2 py-1"
-              >
-                Close ✕
-              </button>
-            </div>
-
-            {actionMessage && (
-              <div className="p-3.5 rounded-lg text-xs font-medium bg-amber-50 border border-amber-300 text-amber-900">
-                {actionMessage}
-                {!orgCompliant && activeActionJob.type === 'bid' && (
-                  <button
-                    onClick={() => router.push('/dashboard')}
-                    className="mt-2 block w-full py-2 bg-blue-600 text-white font-semibold rounded-md text-center"
-                  >
-                    Go to Compliance Vault →
-                  </button>
-                )}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitModal} className="space-y-4">
-              {activeActionJob.type === 'bid' && (
+      {/* Slide-Over Scope Preview & Bid Drawer */}
+      {activeDrawer && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex justify-end">
+          <div className="w-full max-w-xl bg-white h-full overflow-y-auto p-5 sm:p-6 shadow-2xl flex flex-col justify-between gap-6">
+            <div className="space-y-5">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Your Total Bid Amount (USD)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={bidAmount}
-                    onChange={(e) => setBidAmount(e.target.value)}
-                    placeholder="e.g. 46500"
-                    className={styles.searchInput}
-                  />
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                    Scope of Work &amp; Proposal Drawer
+                  </span>
+                  <h4 className="text-lg font-extrabold text-slate-900 mt-0.5">
+                    {activeDrawer.job.title}
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {activeDrawer.job.location ||
+                      `${activeDrawer.job.job_city}, ${activeDrawer.job.job_state}`}{' '}
+                    • Est. Budget: $
+                    {Number(activeDrawer.job.estimated_budget || 0).toLocaleString()}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveDrawer(null)}
+                  className="min-h-[40px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                >
+                  Close ✕
+                </button>
+              </div>
+
+              {/* Scope Details Card */}
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3 text-xs">
+                <div>
+                  <span className="font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                    Project Scope Summary
+                  </span>
+                  <p className="text-slate-800 leading-relaxed text-sm">
+                    {activeDrawer.job.description}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200">
+                  <div>
+                    <span className="text-slate-500 block">Min. Workforce</span>
+                    <strong className="text-slate-900">
+                      {activeDrawer.job.min_crews_needed || 1} Crew(s)
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Required Fleet</span>
+                    <strong className="text-slate-900">
+                      {activeDrawer.job.required_equipment?.join(', ') || 'Standard'}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Mode Switcher */}
+              <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionMessage(null)
+                    setActiveDrawer({ ...activeDrawer, tab: 'bid' })
+                  }}
+                  className={`min-h-[42px] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    activeDrawer.tab === 'bid'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  <Gavel className="w-3.5 h-3.5" />
+                  <span>Submit Bid</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionMessage(null)
+                    setActiveDrawer({ ...activeDrawer, tab: 'contact' })
+                  }}
+                  className={`min-h-[42px] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    activeDrawer.tab === 'contact'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Ask Pre-Bid RFI</span>
+                </button>
+              </div>
+
+              {actionMessage && (
+                <div className="p-3.5 rounded-xl text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-950">
+                  {actionMessage}
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {activeActionJob.type === 'bid'
-                    ? 'Crew Availability & Scope Notes'
-                    : 'Your Question for Kyle, Kathy & Will'}
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={noteText}
-                  onChange={(e) => setNoteText(e.target.value)}
-                  placeholder={
-                    activeActionJob.type === 'bid'
-                      ? 'We have 2 HDD rigs available to mobilize next Monday...'
-                      : 'Are utility locates already completed along the Hwy 21 bore path?'
-                  }
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-600"
-                />
-              </div>
+              {activeDrawer.tab === 'bid' && !canPlaceBid ? (
+                <div className="rounded-xl bg-red-50 border border-red-200 p-4 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <Lock className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                    <div>
+                      <h5 className="text-sm font-extrabold text-red-900">
+                        Compliance Verification Required Before Bidding
+                      </h5>
+                      <p className="text-xs text-red-800 mt-1 leading-relaxed">
+                        K.S. Trenchco requires an approved W-9, General Liability COI, Contractor License, and countersigned NDA before accepting bids.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/dashboard')}
+                    className="w-full min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition"
+                  >
+                    Go to Compliance Vault to Complete Setup →
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmitDrawer} className="space-y-4">
+                  {activeDrawer.tab === 'bid' && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Total Bid Price (USD)
+                        </label>
+                        <input
+                          type="number"
+                          required
+                          min={1}
+                          value={bidAmount}
+                          onChange={(e) => setBidAmount(e.target.value)}
+                          placeholder="e.g. 46500"
+                          className={styles.inputField}
+                        />
+                      </div>
 
-              <button type="submit" className={styles.bidBtn + ' w-full'}>
-                {activeActionJob.type === 'bid' ? 'Submit Binding Bid' : 'Send Message'}
-              </button>
-            </form>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="flex items-center gap-1 text-xs font-bold text-slate-700 mb-1">
+                            <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                            <span>Proposed Start Date</span>
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            value={proposedStart}
+                            onChange={(e) => setProposedStart(e.target.value)}
+                            className={styles.inputField}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="flex items-center gap-1 text-xs font-bold text-slate-700 mb-1">
+                            <Clock className="w-3.5 h-3.5 text-blue-600" />
+                            <span>Estimated Days</span>
+                          </label>
+                          <input
+                            type="number"
+                            required
+                            min={1}
+                            value={estimatedDays}
+                            onChange={(e) => setEstimatedDays(e.target.value)}
+                            placeholder="e.g. 14"
+                            className={styles.inputField}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {activeDrawer.tab === 'bid'
+                        ? 'Crew Availability & Scope Notes'
+                        : 'Your Question for Kyle, Kathy & Will'}
+                    </label>
+                    <textarea
+                      rows={4}
+                      required
+                      value={noteText}
+                      onChange={(e) => setNoteText(e.target.value)}
+                      placeholder={
+                        activeDrawer.tab === 'bid'
+                          ? 'We have 2 HDD rigs ready to mobilize on the proposed start date...'
+                          : 'Are utility locates already completed along the Hwy 21 bore path?'
+                      }
+                      className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className={styles.bidBtn + ' w-full'}
+                  >
+                    {submitting
+                      ? 'Submitting...'
+                      : activeDrawer.tab === 'bid'
+                      ? 'Submit Binding Bid'
+                      : 'Send RFI Question'}
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       )}
