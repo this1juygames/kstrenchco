@@ -105,7 +105,7 @@ export default function SubcontractorJobsPage() {
         .from('profiles')
         .select('org_id, role')
         .eq('id', user.id)
-        .single()
+        .maybeSingle()
 
       if (profile?.role === 'Admin' || profile?.role === 'Internal_Admin') {
         router.push('/admin/jobs')

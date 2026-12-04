@@ -89,7 +89,7 @@ export default function DashboardPage() {
       .from('profiles')
       .select('org_id, role')
       .eq('id', user.id)
-      .single()
+      .maybeSingle()
 
     // If an Admin hits /dashboard, take them to the Admin Command Center
     if (profile?.role === 'Admin' || profile?.role === 'Internal_Admin') {

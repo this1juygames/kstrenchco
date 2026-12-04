@@ -196,7 +196,7 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
       });
       await fetchDocs();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Upload failed.";
+      const message = err && typeof err === "object" && "message" in err && typeof err.message === "string" ? err.message : "Upload failed.";
       setFeedback({ type: "error", text: message });
     } finally {
       setUploadingKey(null);

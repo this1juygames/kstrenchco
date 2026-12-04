@@ -10,5 +10,5 @@
 
 ## 3. Production Environment & Remaining Build Items
 - [ ] **Verify Vercel Environment Variables:** Confirm `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are set in Vercel before pointing the live domain.
-- [ ] **Compliance Vault Fixes (Queued):** Resolve `compliance_docs` `400` insert mismatch and `/api/pdfs/nda` `500` error before live subcontractor document uploads.
+- [ ] **Digital NDA & Full Compliance QA:** Verify `/api/pdfs/nda`, admin approval, and auto-compliance flip with `sub2@test.com`.
 - [ ] **Client Sign-Off Items (Queued):** Confirm Active Job Workspace (`/dashboard/jobs/[id]`) and Phase B field modules with Kyle, Kathy, and Will.
