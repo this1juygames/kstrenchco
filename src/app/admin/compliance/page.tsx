@@ -9,6 +9,7 @@ import {
   parseDigitalNda,
   serializeDigitalNda,
 } from "@/lib/legal/nda-template";
+import { syncOrganizationCompliance } from "@/lib/compliance/sync-org-compliance";
 
 type QueueItem = {
   id: string;
@@ -161,8 +162,11 @@ export default function AdminComplianceQueuePage() {
         return;
       }
 
+      const syncRes = await syncOrganizationCompliance(supabase, selectedItem.org_id);
       setToast(
-        `Countersigned and approved NDA for ${selectedItem.organizations?.name || "Subcontractor"}.`
+        syncRes.isCompliant
+          ? `Countersigned NDA & marked ${selectedItem.organizations?.name || "Subcontractor"} Verified Compliant ✓`
+          : `Countersigned and approved NDA for ${selectedItem.organizations?.name || "Subcontractor"} (Still waiting on: ${syncRes.missingOrUnapproved.join(", ")}).`
       );
       setShowRejectBox(false);
       await loadQueue();
@@ -185,9 +189,12 @@ export default function AdminComplianceQueuePage() {
       return;
     }
 
+    const syncRes = await syncOrganizationCompliance(supabase, selectedItem.org_id);
     setToast(
       decision === "Approved"
-        ? `Approved ${selectedItem.doc_type} for ${selectedItem.organizations?.name || "Subcontractor"}.`
+        ? syncRes.isCompliant
+          ? `Approved ${selectedItem.doc_type} & marked ${selectedItem.organizations?.name || "Subcontractor"} Verified Compliant ✓`
+          : `Approved ${selectedItem.doc_type} for ${selectedItem.organizations?.name || "Subcontractor"} (Still waiting on: ${syncRes.missingOrUnapproved.join(", ")}).`
         : `Rejected ${selectedItem.doc_type} and notified subcontractor.`
     );
     setShowRejectBox(false);

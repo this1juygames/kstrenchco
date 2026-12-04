@@ -12,6 +12,7 @@ import {
   parseDigitalNda,
   serializeDigitalNda,
 } from '@/lib/legal/nda-template'
+import { syncOrganizationCompliance } from '@/lib/compliance/sync-org-compliance'
 import {
   ShieldCheck,
   Filter,
@@ -340,8 +341,16 @@ export default function AdminSubcontractorDirectory() {
         return
       }
 
+      const syncRes = await syncOrganizationCompliance(supabase, targetDoc.org_id)
+      if (selectedSub && selectedSub.id === targetDoc.org_id) {
+        setSelectedSub({ ...selectedSub, is_compliant: syncRes.isCompliant })
+      }
       await loadAllAdminData()
-      setStatusMsg('✓ NDA countersigned with K.S. Trenchco officer signature & marked Approved.')
+      setStatusMsg(
+        syncRes.isCompliant
+          ? '✓ NDA countersigned & contractor automatically marked Verified Compliant!'
+          : `✓ NDA countersigned & Approved (Waiting on: ${syncRes.missingOrUnapproved.join(', ')}).`
+      )
       return
     }
 
@@ -349,6 +358,19 @@ export default function AdminSubcontractorDirectory() {
       .from('compliance_docs')
       .update({ status: 'Approved' })
       .eq('id', docId)
+    if (targetDoc?.org_id) {
+      const syncRes = await syncOrganizationCompliance(supabase, targetDoc.org_id)
+      if (selectedSub && selectedSub.id === targetDoc.org_id) {
+        setSelectedSub({ ...selectedSub, is_compliant: syncRes.isCompliant })
+      }
+      await loadAllAdminData()
+      setStatusMsg(
+        syncRes.isCompliant
+          ? '✓ Document Approved & contractor automatically marked Verified Compliant!'
+          : `✓ Document marked Approved (Waiting on: ${syncRes.missingOrUnapproved.join(', ')}).`
+      )
+      return
+    }
     await loadAllAdminData()
     setStatusMsg('✓ Document marked Approved.')
   }
