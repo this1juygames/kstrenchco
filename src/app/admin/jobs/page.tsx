@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import MultiSelectDropdown from '@/components/ui/MultiSelectDropdown'
 import StateSelectDropdown from '@/components/ui/StateSelectDropdown'
+import ReportPdfModal from '@/components/reports/ReportPdfModal'
+import { DailyReportRecord, DamageReportRecord } from '@/components/reports/types'
 import {
   ShieldCheck,
   PlusCircle,
@@ -17,6 +19,11 @@ import {
   Award,
   LogOut,
   CheckCircle2,
+  FileSpreadsheet,
+  AlertTriangle,
+  FileText,
+  Camera,
+  BellRing,
 } from 'lucide-react'
 
 const styles = {
@@ -30,6 +37,8 @@ const styles = {
   container: 'max-w-6xl mx-auto px-4 pt-6 space-y-6',
   selectInput:
     'w-full min-h-[46px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white',
+  textInput:
+    'w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white',
   jobCard:
     'bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-xs space-y-4 transition md:hover:border-blue-300',
   statusBadge:
@@ -47,7 +56,6 @@ const SPECIALTY_LIST = [
   'Vacuum Potholing & Hydro-Excavation',
   'Hauling & Dump Services',
   'Rock Trenching & Sawing',
-  
 ]
 
 const EQUIPMENT_LIST = [
@@ -68,8 +76,14 @@ interface JobRecord {
   id: string
   title: string
   description: string
+  contract_name: string | null
+  job_number: string | null
+  exchange: string | null
+  warehouse_number: string | null
+  street_address: string | null
   location: string
   job_city: string
+  job_county: string | null
   job_state: string
   required_specialties: string[]
   required_equipment: string[]
@@ -79,9 +93,10 @@ interface JobRecord {
   assigned_org_id: string | null
 }
 
-interface SubOrg {
+interface CrewOrSubOrg {
   id: string
   name: string
+  company_type: string
   base_city: string
   base_state: string
   operating_states: string[]
@@ -115,20 +130,49 @@ interface MessageRecord {
 
 export default function AdminJobsPage() {
   const [jobs, setJobs] = useState<JobRecord[]>([])
-  const [subs, setSubs] = useState<SubOrg[]>([])
+  const [orgs, setOrgs] = useState<CrewOrSubOrg[]>([])
   const [bids, setBids] = useState<BidRecord[]>([])
   const [messages, setMessages] = useState<MessageRecord[]>([])
+  const [dailyReports, setDailyReports] = useState<DailyReportRecord[]>([])
+  const [damageReports, setDamageReports] = useState<DamageReportRecord[]>([])
+  const [jobPhotoMap, setJobPhotoMap] = useState<Record<string, { url: string; label: string }[]>>({})
+  const [expandedPhotoJobs, setExpandedPhotoJobs] = useState<Record<string, boolean>>({})
+
   const [stateFilter, setStateFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [showPostModal, setShowPostModal] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [realtimeAlert, setRealtimeAlert] = useState<string | null>(null)
 
+  // PDF Modal & Damage Claims Editor State
+  const [pdfDaily, setPdfDaily] = useState<DailyReportRecord | null>(null)
+  const [pdfDamage, setPdfDamage] = useState<DamageReportRecord | null>(null)
+  const [pdfJobTitle, setPdfJobTitle] = useState('')
+  const [pdfCompanyName, setPdfCompanyName] = useState('')
+  const [editingClaimReport, setEditingClaimReport] = useState<DamageReportRecord | null>(null)
+  const [mgrSig, setMgrSig] = useState('')
+  const [okToPay, setOkToPay] = useState(false)
+  const [deptCode, setDeptCode] = useState('')
+  const [claimNumber, setClaimNumber] = useState('')
+  const [amountPaid, setAmountPaid] = useState('')
+  const [checkNumber, setCheckNumber] = useState('')
+  const [poNumber, setPoNumber] = useState('')
+  const [dateClosed, setDateClosed] = useState('')
+
+  // New Job Modal Fields (includes auto-fill headers for Daily & Damage Reports)
   const [jobTitle, setJobTitle] = useState('')
-  const [jobDesc, setJobDesc] = useState('')
+  const [contractName, setContractName] = useState('Comporium')
+  const [jobNumber, setJobNumber] = useState('')
+  const [exchange, setExchange] = useState('')
+  const [warehouseNumber, setWarehouseNumber] = useState('')
+  const [streetAddress, setStreetAddress] = useState('')
   const [jobCity, setJobCity] = useState('')
+  const [jobCounty, setJobCounty] = useState('')
   const [jobState, setJobState] = useState('SC')
+  const [jobDesc, setJobDesc] = useState('')
   const [jobBudget, setJobBudget] = useState(45000)
   const [jobCrews, setJobCrews] = useState(1)
+  const [assignedOrgOnCreate, setAssignedOrgOnCreate] = useState('')
   const [jobSpecialties, setJobSpecialties] = useState<string[]>([
     'Directional Boring / HDD',
   ])
@@ -139,45 +183,148 @@ export default function AdminJobsPage() {
   const router = useRouter()
   const supabase = createClient()
 
-  const loadJobsData = async () => {
-    const [jobsRes, subsRes, bidsRes, msgsRes] = await Promise.all([
+  const loadJobsData = useCallback(async () => {
+    const [jobsRes, orgsRes, bidsRes, msgsRes, dailyRes, damageRes] = await Promise.all([
       supabase.from('jobs').select('*').order('created_at', { ascending: false }),
-      supabase.from('organizations').select('*').eq('company_type', 'Subcontractor'),
+      supabase
+        .from('organizations')
+        .select('*')
+        .in('company_type', ['Subcontractor', 'In_House']),
       supabase.from('job_bids').select('*').order('created_at', { ascending: false }),
       supabase.from('job_messages').select('*').order('created_at', { ascending: false }),
+      supabase.from('daily_reports').select('*').order('created_at', { ascending: false }),
+      supabase.from('damage_reports').select('*').order('created_at', { ascending: false }),
     ])
 
     if (jobsRes.data) setJobs(jobsRes.data as JobRecord[])
-    if (subsRes.data) setSubs(subsRes.data as SubOrg[])
+    if (orgsRes.data) setOrgs(orgsRes.data as CrewOrSubOrg[])
     if (bidsRes.data) setBids(bidsRes.data as BidRecord[])
     if (msgsRes.data) setMessages(msgsRes.data as MessageRecord[])
-  }
+    if (dailyRes.data) setDailyReports(dailyRes.data as DailyReportRecord[])
+    if (damageRes.data) setDamageReports(damageRes.data as DamageReportRecord[])
+  }, [supabase])
 
   useEffect(() => {
     loadJobsData()
-  }, [])
+
+    // Real-time automatic Admin sync when field crews or subs submit Daily or Damage Reports
+    const channel = supabase
+      .channel('admin-field-reports-live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'daily_reports' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            setRealtimeAlert('⚡ Live Update: A new Daily Unit Report was just submitted from the field!')
+          }
+          loadJobsData()
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'damage_reports' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            setRealtimeAlert(
+              '🚨 Live Alert: A new Construction Utility Damage Report with photos was just submitted!'
+            )
+          }
+          loadJobsData()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [loadJobsData, supabase])
+
+  const loadJobSpecificGallery = async (job: JobRecord) => {
+    const isOpen = Boolean(expandedPhotoJobs[job.id])
+    if (isOpen) {
+      setExpandedPhotoJobs((prev) => ({ ...prev, [job.id]: false }))
+      return
+    }
+
+    setExpandedPhotoJobs((prev) => ({ ...prev, [job.id]: true }))
+
+    // Gather all photo paths tied strictly to THIS specific job across reports & storage
+    const jobDailyPaths = dailyReports
+      .filter((r) => r.job_id === job.id)
+      .flatMap((r) => r.photo_paths || [])
+    const jobDamagePaths = damageReports
+      .filter((r) => r.job_id === job.id)
+      .flatMap((r) => r.photo_paths || [])
+
+    const allPaths = Array.from(new Set([...jobDamagePaths, ...jobDailyPaths]))
+
+    if (job.assigned_org_id) {
+      const { data: siteFiles } = await supabase.storage
+        .from('job-media')
+        .list(`${job.assigned_org_id}/${job.id}`)
+
+      if (siteFiles) {
+        for (const f of siteFiles) {
+          if (f.id && f.name !== '.emptyFolderPlaceholder') {
+            allPaths.push(`${job.assigned_org_id}/${job.id}/${f.name}`)
+          }
+        }
+      }
+    }
+
+    const resolved: { url: string; label: string }[] = []
+    for (const p of Array.from(new Set(allPaths))) {
+      const { data } = await supabase.storage.from('job-media').createSignedUrl(p, 3600)
+      if (data?.signedUrl) {
+        const tag = p.includes('/damage/')
+          ? '[Damage]'
+          : p.includes('/daily/')
+          ? '[Daily]'
+          : '[Site]'
+        resolved.push({
+          url: data.signedUrl,
+          label: `${tag} ${p.split('/').pop() || ''}`,
+        })
+      }
+    }
+
+    setJobPhotoMap((prev) => ({ ...prev, [job.id]: resolved }))
+  }
 
   const handleCreateJob = async (e: React.FormEvent) => {
     e.preventDefault()
     const { error } = await supabase.from('jobs').insert({
       title: jobTitle,
       description: jobDesc,
-      location: `${jobCity}, ${jobState}`,
+      contract_name: contractName.trim() || null,
+      job_number: jobNumber.trim() || null,
+      exchange: exchange.trim() || null,
+      warehouse_number: warehouseNumber.trim() || null,
+      street_address: streetAddress.trim() || null,
+      location: streetAddress ? `${streetAddress}, ${jobCity}, ${jobState}` : `${jobCity}, ${jobState}`,
       job_city: jobCity,
+      job_county: jobCounty.trim() || null,
       job_state: jobState,
       required_specialties: jobSpecialties,
       required_equipment: jobEquipment,
       min_crews_needed: jobCrews,
       estimated_budget: jobBudget,
-      status: 'Open',
+      assigned_org_id: assignedOrgOnCreate || null,
+      status: assignedOrgOnCreate ? 'Assigned' : 'Open',
     })
 
     if (!error) {
       setJobTitle('')
+      setJobNumber('')
+      setExchange('')
+      setWarehouseNumber('')
+      setStreetAddress('')
       setJobDesc('')
       setJobCity('')
+      setJobCounty('')
+      setAssignedOrgOnCreate('')
       setShowPostModal(false)
-      setFeedback('✓ Job published to the portal.')
+      setFeedback('✓ Job published with auto-fill headers for Daily & Damage Reports.')
       await loadJobsData()
     }
   }
@@ -217,12 +364,52 @@ export default function AdminJobsPage() {
     await loadJobsData()
   }
 
+  const openClaimEditor = (rep: DamageReportRecord) => {
+    setEditingClaimReport(rep)
+    setMgrSig(rep.manager_signature || '')
+    setOkToPay(Boolean(rep.ok_to_pay))
+    setDeptCode(rep.dept_code || '')
+    setClaimNumber(rep.claim_number || '')
+    setAmountPaid(rep.amount_paid != null ? String(rep.amount_paid) : '')
+    setCheckNumber(rep.check_number || '')
+    setPoNumber(rep.po_number || '')
+    setDateClosed(rep.date_closed || '')
+  }
+
+  const handleSaveDamageAdminSignoff = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingClaimReport) return
+    const today = new Date().toISOString().split('T')[0]
+
+    await supabase
+      .from('damage_reports')
+      .update({
+        manager_signature: mgrSig.trim() || null,
+        manager_signed_date: mgrSig.trim() ? today : null,
+        ok_to_pay: okToPay,
+        ok_to_pay_date: okToPay ? today : null,
+        dept_code: deptCode.trim() || null,
+        claim_number: claimNumber.trim() || null,
+        amount_paid: amountPaid ? Number(amountPaid) : null,
+        check_number: checkNumber.trim() || null,
+        po_number: poNumber.trim() || null,
+        date_closed: dateClosed || null,
+        status: dateClosed ? 'Closed' : 'Under_Review',
+      })
+      .eq('id', editingClaimReport.id)
+
+    setEditingClaimReport(null)
+    setFeedback('✓ Damage report manager sign-off & claims fields saved to PDF.')
+    await loadJobsData()
+  }
+
   const handleSignOut = async () => {
     await supabase.auth.signOut()
     router.push('/jobs')
   }
 
-  const matchingSubCount = subs.filter((s) => {
+  const matchingSubCount = orgs.filter((s) => {
+    if (s.company_type !== 'Subcontractor') return false
     const stateOk =
       s.operating_states?.includes('ALL') ||
       s.operating_states?.includes(jobState) ||
@@ -260,10 +447,10 @@ export default function AdminJobsPage() {
             </div>
             <div>
               <h1 className="font-bold text-slate-900 text-sm sm:text-base">
-                K.S. Trencho Admin • Jobs, Bids & Dispatch
+                K.S. Trenchco Admin • Jobs, Reports &amp; Dispatch
               </h1>
               <p className="text-[11px] text-slate-500">
-                Kyle, Kathy & Will • Project Pipeline & Subcontractor Assignments
+                Kyle, Kathy &amp; Will • Live Field Reports, Bids &amp; Job Photo Galleries
               </p>
             </div>
           </div>
@@ -289,6 +476,22 @@ export default function AdminJobsPage() {
       </header>
 
       <main className={styles.container}>
+        {realtimeAlert && (
+          <div className="p-4 rounded-xl bg-amber-100 border-2 border-amber-400 text-xs sm:text-sm font-extrabold text-amber-950 flex items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2">
+              <BellRing className="w-5 h-5 text-amber-700 shrink-0" />
+              <span>{realtimeAlert}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRealtimeAlert(null)}
+              className="text-xs font-bold underline shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {feedback && (
           <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -337,13 +540,26 @@ export default function AdminJobsPage() {
           {visibleJobs.map((job) => {
             const jobBids = bids.filter((b) => b.job_id === job.id)
             const jobMsgs = messages.filter((m) => m.job_id === job.id)
-            const assignedSub = subs.find((s) => s.id === job.assigned_org_id)
+            const jobDaily = dailyReports.filter((r) => r.job_id === job.id)
+            const jobDamage = damageReports.filter((r) => r.job_id === job.id)
+            const assignedOrg = orgs.find((s) => s.id === job.assigned_org_id)
+            const photosForThisJob = jobPhotoMap[job.id] || []
 
             return (
               <article key={job.id} className={styles.jobCard}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={styles.statusBadge}>{job.status}</span>
+                    {job.job_number && (
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-slate-900 text-white">
+                        Job #{job.job_number}
+                      </span>
+                    )}
+                    {job.warehouse_number && (
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        WH #{job.warehouse_number}
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                       <MapPin className="w-3.5 h-3.5" />
                       {job.location || `${job.job_city || ''}, ${job.job_state || ''}`}
@@ -361,16 +577,14 @@ export default function AdminJobsPage() {
                     {job.title}
                   </h2>
                   {job.description && (
-                    <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                      {job.description}
-                    </p>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-1">{job.description}</p>
                   )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                      Assigned Subcontractor
+                      Assigned In-House Crew or Subcontractor
                     </label>
                     <select
                       value={job.assigned_org_id || ''}
@@ -378,10 +592,11 @@ export default function AdminJobsPage() {
                       className={styles.selectInput}
                     >
                       <option value="">Unassigned (Open for Bids)</option>
-                      {subs.map((sub) => (
-                        <option key={sub.id} value={sub.id}>
-                          {sub.name} ({sub.base_state || 'US'})
-                          {sub.is_compliant ? ' • Verified' : ''}
+                      {orgs.map((org) => (
+                        <option key={org.id} value={org.id}>
+                          {org.company_type === 'In_House' ? '[IN-HOUSE] ' : '[SUB] '}
+                          {org.name} ({org.base_state || 'SC'})
+                          {org.is_compliant ? ' • Verified' : ''}
                         </option>
                       ))}
                     </select>
@@ -404,18 +619,137 @@ export default function AdminJobsPage() {
                   </div>
                 </div>
 
-                {assignedSub && (
-                  <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-xs flex items-center justify-between">
-                    <span>
-                      Assigned to <strong>{assignedSub.name}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => router.push('/admin/subcontractors')}
-                      className="text-blue-700 font-bold hover:underline"
-                    >
-                      View Contractor Dossier →
-                    </button>
+                {/* Live Submitted Daily Unit Reports & Utility Damage Reports for THIS Job */}
+                {(jobDaily.length > 0 || jobDamage.length > 0) && (
+                  <div className="space-y-3 pt-3 border-t border-slate-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                        <FileSpreadsheet className="w-4 h-4 text-blue-600" />
+                        <span>
+                          Field Reports on This Job ({jobDaily.length} Daily • {jobDamage.length} Damage)
+                        </span>
+                      </h3>
+
+                      <button
+                        type="button"
+                        onClick={() => loadJobSpecificGallery(job)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-amber-400" />
+                        <span>
+                          {expandedPhotoJobs[job.id]
+                            ? 'Hide Job Photo Gallery'
+                            : 'Open Job Photo Gallery'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {jobDamage.map((dmg) => (
+                      <div
+                        key={dmg.id}
+                        className="p-3.5 rounded-xl bg-red-50 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-extrabold text-red-800 flex items-center gap-1">
+                            <AlertTriangle className="w-4 h-4 shrink-0" />
+                            Damage Report ({dmg.report_date}) • {dmg.utility_damaged || 'Utility'} (
+                            {dmg.utility_owner || 'Owner'})
+                          </span>
+                          <p className="text-slate-700 mt-0.5">
+                            Cause: <strong>{dmg.cause_code}</strong> • Photos:{' '}
+                            <strong>{(dmg.photo_paths || []).length}</strong> • Status:{' '}
+                            <strong>{dmg.status}</strong>
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openClaimEditor(dmg)}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-red-300 text-red-800 font-bold text-xs hover:bg-red-100"
+                          >
+                            Manager Sign-Off &amp; Claim #
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPdfDaily(null)
+                              setPdfJobTitle(job.title)
+                              setPdfCompanyName(assignedOrg?.name || '')
+                              setPdfDamage(dmg)
+                            }}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs flex items-center gap-1"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-amber-400" />
+                            <span>View / Save PDF</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+
+                    {jobDaily.map((rep) => (
+                      <div
+                        key={rep.id}
+                        className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-extrabold text-slate-900">
+                            Daily Unit Report ({rep.work_date} • {rep.day_of_week || 'Daily'})
+                          </span>
+                          <p className="text-slate-600 mt-0.5">
+                            Foreman: {rep.foreman_name || 'N/A'} • {(rep.unit_rows || []).length} unit
+                            row(s) • {(rep.photo_paths || []).length} photo(s)
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPdfDamage(null)
+                            setPdfJobTitle(job.title)
+                            setPdfCompanyName(assignedOrg?.name || '')
+                            setPdfDaily(rep)
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs flex items-center gap-1 self-start sm:self-auto"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-amber-400" />
+                          <span>View / Save PDF</span>
+                        </button>
+                      </div>
+                    ))}
+
+                    {/* Job-Isolated Photo Gallery for THIS Specific Job */}
+                    {expandedPhotoJobs[job.id] && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <p className="text-xs font-extrabold text-slate-700">
+                          Photos Uploaded Exclusively for &ldquo;{job.title}&rdquo; ({photosForThisJob.length})
+                        </p>
+                        {photosForThisJob.length === 0 ? (
+                          <p className="text-xs text-slate-400">No photos uploaded on this job yet.</p>
+                        ) : (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            {photosForThisJob.map((ph, idx) => (
+                              <a
+                                key={idx}
+                                href={ph.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-xl overflow-hidden border border-slate-200 bg-white block"
+                              >
+                                <img
+                                  src={ph.url}
+                                  alt={ph.label}
+                                  className="w-full h-32 object-cover"
+                                />
+                                <p className="p-1.5 text-[11px] font-semibold text-slate-700 truncate">
+                                  {ph.label}
+                                </p>
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -426,7 +760,7 @@ export default function AdminJobsPage() {
                       Bids Received ({jobBids.length})
                     </h3>
                     {jobBids.map((bid) => {
-                      const bidder = subs.find((s) => s.id === bid.org_id)
+                      const bidder = orgs.find((s) => s.id === bid.org_id)
                       return (
                         <div
                           key={bid.id}
@@ -440,9 +774,7 @@ export default function AdminJobsPage() {
                             <span className="ml-2 px-2 py-0.5 rounded bg-white border border-amber-300 text-[11px] font-bold">
                               {bid.status}
                             </span>
-                            {bid.notes && (
-                              <p className="text-slate-600 mt-0.5">{bid.notes}</p>
-                            )}
+                            {bid.notes && <p className="text-slate-600 mt-0.5">{bid.notes}</p>}
                           </div>
 
                           {bid.status !== 'Awarded' && (
@@ -452,7 +784,7 @@ export default function AdminJobsPage() {
                               className={styles.primaryBtn}
                             >
                               <Award className="w-3.5 h-3.5 text-amber-300" />
-                              <span>Award & Assign</span>
+                              <span>Award &amp; Assign</span>
                             </button>
                           )}
                         </div>
@@ -465,7 +797,7 @@ export default function AdminJobsPage() {
                   <div className="space-y-1.5 pt-2 border-t border-slate-100">
                     <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                       <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
-                      RFIs & Field Messages ({jobMsgs.length})
+                      RFIs &amp; Field Messages ({jobMsgs.length})
                     </h3>
                     {jobMsgs.map((msg) => (
                       <div
@@ -486,12 +818,13 @@ export default function AdminJobsPage() {
         </section>
       </main>
 
+      {/* Post New Job Modal with Auto-Fill Header Metadata */}
       {showPostModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="text-base font-extrabold text-slate-900">
-                Post Official K.S. Trencho Job
+                Post Official K.S. Trenchco Job
               </h2>
               <button
                 onClick={() => setShowPostModal(false)}
@@ -512,22 +845,86 @@ export default function AdminJobsPage() {
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
                   placeholder="e.g. 6,000 LF Fiber Bore & Handholes"
-                  className="w-full min-h-[46px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm"
+                  className={styles.textInput}
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    Job City
-                  </label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Contract</label>
+                  <input
+                    type="text"
+                    value={contractName}
+                    onChange={(e) => setContractName(e.target.value)}
+                    placeholder="Comporium"
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Job #</label>
+                  <input
+                    type="text"
+                    value={jobNumber}
+                    onChange={(e) => setJobNumber(e.target.value)}
+                    placeholder="KST-105"
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Exchange</label>
+                  <input
+                    type="text"
+                    value={exchange}
+                    onChange={(e) => setExchange(e.target.value)}
+                    placeholder="Rock Hill"
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Warehouse #</label>
+                  <input
+                    type="text"
+                    value={warehouseNumber}
+                    onChange={(e) => setWarehouseNumber(e.target.value)}
+                    placeholder="WH-01"
+                    className={styles.textInput}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Street Address / Corridor
+                </label>
+                <input
+                  type="text"
+                  value={streetAddress}
+                  onChange={(e) => setStreetAddress(e.target.value)}
+                  placeholder="e.g. 1420 Celanese Rd"
+                  className={styles.textInput}
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Job City</label>
                   <input
                     type="text"
                     required
                     value={jobCity}
                     onChange={(e) => setJobCity(e.target.value)}
-                    placeholder="Columbia"
-                    className="w-full min-h-[46px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm"
+                    placeholder="Rock Hill"
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">County</label>
+                  <input
+                    type="text"
+                    value={jobCounty}
+                    onChange={(e) => setJobCounty(e.target.value)}
+                    placeholder="York"
+                    className={styles.textInput}
                   />
                 </div>
                 <div>
@@ -537,6 +934,25 @@ export default function AdminJobsPage() {
                     onChange={setJobState}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Direct Assign (Optional — In-House Crew or Subcontractor)
+                </label>
+                <select
+                  value={assignedOrgOnCreate}
+                  onChange={(e) => setAssignedOrgOnCreate(e.target.value)}
+                  className={styles.selectInput}
+                >
+                  <option value="">Leave Open on Job Board for Bids</option>
+                  {orgs.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.company_type === 'In_House' ? '[IN-HOUSE] ' : '[SUB] '}
+                      {org.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -549,7 +965,7 @@ export default function AdminJobsPage() {
                     required
                     value={jobBudget}
                     onChange={(e) => setJobBudget(Number(e.target.value))}
-                    className="w-full min-h-[46px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm"
+                    className={styles.textInput}
                   />
                 </div>
                 <div>
@@ -600,7 +1016,7 @@ export default function AdminJobsPage() {
               </div>
 
               <div className="p-3 rounded-xl bg-amber-100 border border-amber-300 text-xs font-bold text-amber-950">
-                ⚡ Auto-Match Preview: {matchingSubCount} qualified & available subcontractor(s) match this job.
+                ⚡ Auto-Match Preview: {matchingSubCount} qualified &amp; available subcontractor(s) match this job.
               </div>
 
               <button
@@ -613,6 +1029,124 @@ export default function AdminJobsPage() {
           </div>
         </div>
       )}
+
+      {/* Admin Manager Sign-Off & Claims Modal for Damage Reports */}
+      {editingClaimReport && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-extrabold text-slate-900">
+                Damage Report Manager Sign-Off &amp; Claims
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingClaimReport(null)}
+                className="text-xs font-bold text-slate-400 hover:text-slate-700"
+              >
+                Close ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDamageAdminSignoff} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  MANAGER SIGNATURE
+                </label>
+                <input
+                  type="text"
+                  value={mgrSig}
+                  onChange={(e) => setMgrSig(e.target.value)}
+                  placeholder="Kyle / Kathy / Will"
+                  className={styles.textInput + ' italic font-serif'}
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-extrabold text-slate-800 pt-1">
+                <input
+                  type="checkbox"
+                  checked={okToPay}
+                  onChange={(e) => setOkToPay(e.target.checked)}
+                  className="w-4 h-4"
+                />
+                <span>OK TO PAY</span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">DEPT. CODE</label>
+                  <input
+                    type="text"
+                    value={deptCode}
+                    onChange={(e) => setDeptCode(e.target.value)}
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">CLAIM NUMBER</label>
+                  <input
+                    type="text"
+                    value={claimNumber}
+                    onChange={(e) => setClaimNumber(e.target.value)}
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">AMOUNT PAID ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={amountPaid}
+                    onChange={(e) => setAmountPaid(e.target.value)}
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">CHECK NUMBER</label>
+                  <input
+                    type="text"
+                    value={checkNumber}
+                    onChange={(e) => setCheckNumber(e.target.value)}
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">P.O. NUMBER</label>
+                  <input
+                    type="text"
+                    value={poNumber}
+                    onChange={(e) => setPoNumber(e.target.value)}
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">DATE CLOSED</label>
+                  <input
+                    type="date"
+                    value={dateClosed}
+                    onChange={(e) => setDateClosed(e.target.value)}
+                    className={styles.textInput}
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className={styles.primaryBtn + ' w-full justify-center py-3'}>
+                Save Manager Sign-Off &amp; Update PDF
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ReportPdfModal
+        dailyReport={pdfDaily}
+        damageReport={pdfDamage}
+        jobTitle={pdfJobTitle}
+        companyName={pdfCompanyName}
+        onClose={() => {
+          setPdfDaily(null)
+          setPdfDamage(null)
+        }}
+      />
     </div>
   )
 }

@@ -3,6 +3,16 @@
 import { Suspense, useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { reportStyles } from '@/styles/reports.styles'
+import {
+  JobHeaderContext,
+  DailyReportRecord,
+  DamageReportRecord,
+  GalleryItem,
+} from '@/components/reports/types'
+import DailyUnitReportForm from '@/components/reports/DailyUnitReportForm'
+import DamageReportForm from '@/components/reports/DamageReportForm'
+import ReportPdfModal from '@/components/reports/ReportPdfModal'
 import {
   ArrowLeft,
   MapPin,
@@ -14,6 +24,8 @@ import {
   DollarSign,
   CheckCircle2,
   FileText,
+  FileSpreadsheet,
+  AlertTriangle,
 } from 'lucide-react'
 
 const styles = {
@@ -26,23 +38,17 @@ const styles = {
     'min-h-[44px] px-4 py-2 rounded-lg bg-amber-400 active:bg-amber-500 md:hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition',
   primaryBtn:
     'min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 active:bg-blue-700 md:hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition',
-  container: 'max-w-5xl mx-auto px-4 pt-5 space-y-6',
+  container: 'max-w-5xl mx-auto px-4 pt-5 space-y-5',
   card: 'bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-xs space-y-4',
 }
 
-interface JobDetail {
-  id: string
-  title: string
+interface JobDetail extends JobHeaderContext {
   description: string | null
-  location: string | null
-  job_city: string | null
-  job_state: string | null
   required_specialties: string[] | null
   required_equipment: string[] | null
   min_crews_needed: number | null
   estimated_budget: number | null
   status: string
-  assigned_org_id: string | null
 }
 
 interface JobMessage {
@@ -54,12 +60,6 @@ interface JobMessage {
   created_at: string
 }
 
-interface SitePhoto {
-  name: string
-  url: string
-  createdAt: string
-}
-
 function ActiveJobWorkspaceContent() {
   const params = useParams<{ id: string }>()
   const jobId = params?.id
@@ -69,15 +69,24 @@ function ActiveJobWorkspaceContent() {
   const [job, setJob] = useState<JobDetail | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
   const [orgId, setOrgId] = useState<string | null>(null)
+  const [crewType, setCrewType] = useState<'In_House' | 'Subcontractor'>('Subcontractor')
+  const [activeTab, setActiveTab] = useState<'daily' | 'damage' | 'overview'>('daily')
+
+  const [dailyReports, setDailyReports] = useState<DailyReportRecord[]>([])
+  const [damageReports, setDamageReports] = useState<DamageReportRecord[]>([])
   const [messages, setMessages] = useState<JobMessage[]>([])
-  const [photos, setPhotos] = useState<SitePhoto[]>([])
+  const [jobGallery, setJobGallery] = useState<GalleryItem[]>([])
   const [loading, setLoading] = useState(true)
+
+  // PDF Preview Modal State
+  const [pdfDaily, setPdfDaily] = useState<DailyReportRecord | null>(null)
+  const [pdfDamage, setPdfDamage] = useState<DamageReportRecord | null>(null)
 
   // RFI Form State
   const [rfiText, setRfiText] = useState('')
   const [sendingRfi, setSendingRfi] = useState(false)
 
-  // Photo Log Form State
+  // General Site Photo Upload
   const [photoCaption, setPhotoCaption] = useState('')
   const [photoStage, setPhotoStage] = useState<'Before' | 'In-Progress' | 'After'>('In-Progress')
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
@@ -105,6 +114,18 @@ function ActiveJobWorkspaceContent() {
     const currentOrgId = profile?.org_id || null
     setOrgId(currentOrgId)
 
+    if (currentOrgId) {
+      const { data: orgData } = await supabase
+        .from('organizations')
+        .select('company_type')
+        .eq('id', currentOrgId)
+        .maybeSingle()
+
+      if (orgData?.company_type === 'In_House' || profile?.role === 'Field_Crew') {
+        setCrewType('In_House')
+      }
+    }
+
     const { data: jobData, error: jobErr } = await supabase
       .from('jobs')
       .select('*')
@@ -125,43 +146,66 @@ function ActiveJobWorkspaceContent() {
 
     setJob(typedJob)
 
-    const { data: msgData } = await supabase
-      .from('job_messages')
-      .select('*')
-      .eq('job_id', jobId)
-      .order('created_at', { ascending: true })
+    const [dailyRes, damageRes, msgRes] = await Promise.all([
+      supabase
+        .from('daily_reports')
+        .select('*')
+        .eq('job_id', jobId)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('damage_reports')
+        .select('*')
+        .eq('job_id', jobId)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('job_messages')
+        .select('*')
+        .eq('job_id', jobId)
+        .order('created_at', { ascending: true }),
+    ])
 
-    if (msgData) setMessages(msgData as JobMessage[])
+    const dReports = (dailyRes.data || []) as DailyReportRecord[]
+    const dmgReports = (damageRes.data || []) as DamageReportRecord[]
+    setDailyReports(dReports)
+    setDamageReports(dmgReports)
+    if (msgRes.data) setMessages(msgRes.data as JobMessage[])
 
-    // Load field photos from private job-media bucket
+    // Build Job-Isolated Visual Gallery across Daily, Damage, and General Site folders
     const folderOrg = typedJob.assigned_org_id || currentOrgId
     if (folderOrg) {
-      const folderPath = `${folderOrg}/${jobId}`
-      const { data: fileList } = await supabase.storage
-        .from('job-media')
-        .list(folderPath, { sortBy: { column: 'created_at', order: 'desc' } })
+      const subfolders: { prefix: string; category: 'Daily' | 'Damage' | 'Site' }[] = [
+        { prefix: `${folderOrg}/${jobId}/daily`, category: 'Daily' },
+        { prefix: `${folderOrg}/${jobId}/damage`, category: 'Damage' },
+        { prefix: `${folderOrg}/${jobId}`, category: 'Site' },
+      ]
 
-      if (fileList && fileList.length > 0) {
-        const validFiles = fileList.filter((f) => f.name !== '.emptyFolderPlaceholder')
-        const resolvedPhotos: SitePhoto[] = []
+      const items: GalleryItem[] = []
+      for (const sf of subfolders) {
+        const { data: files } = await supabase.storage
+          .from('job-media')
+          .list(sf.prefix, { sortBy: { column: 'created_at', order: 'desc' } })
 
-        for (const f of validFiles) {
-          const { data: signed } = await supabase.storage
-            .from('job-media')
-            .createSignedUrl(`${folderPath}/${f.name}`, 3600)
+        if (files) {
+          for (const f of files) {
+            if (!f.id || f.name === '.emptyFolderPlaceholder') continue
+            const fullPath = `${sf.prefix}/${f.name}`
+            const { data: signed } = await supabase.storage
+              .from('job-media')
+              .createSignedUrl(fullPath, 3600)
 
-          if (signed?.signedUrl) {
-            resolvedPhotos.push({
-              name: f.name,
-              url: signed.signedUrl,
-              createdAt: f.created_at || '',
-            })
+            if (signed?.signedUrl) {
+              items.push({
+                path: fullPath,
+                url: signed.signedUrl,
+                label: `[${sf.category}] ${f.name.replace(/^\d+_/, '')}`,
+                category: sf.category,
+                createdAt: f.created_at || '',
+              })
+            }
           }
         }
-        setPhotos(resolvedPhotos)
-      } else {
-        setPhotos([])
       }
+      setJobGallery(items)
     }
 
     setLoading(false)
@@ -197,7 +241,7 @@ function ActiveJobWorkspaceContent() {
     await loadWorkspace()
   }
 
-  const handlePhotoUpload = async (file: File | undefined) => {
+  const handleSitePhotoUpload = async (file: File | undefined) => {
     if (!file || !jobId || !orgId || !userId) return
 
     setUploadingPhoto(true)
@@ -217,7 +261,7 @@ function ActiveJobWorkspaceContent() {
         .from('job-media')
         .upload(storagePath, file, { upsert: true })
 
-      if (upErr) throw upErr;
+      if (upErr) throw upErr
 
       await supabase.from('job_messages').insert({
         job_id: jobId,
@@ -227,7 +271,7 @@ function ActiveJobWorkspaceContent() {
       })
 
       setPhotoCaption('')
-      setToast({ type: 'ok', text: 'Field photo saved to the job log.' })
+      setToast({ type: 'ok', text: 'Site photo saved to this job gallery.' })
       await loadWorkspace()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Photo upload failed.'
@@ -237,21 +281,22 @@ function ActiveJobWorkspaceContent() {
     }
   }
 
-  if (loading || !job) {
+  if (loading || !job || !orgId || !userId) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
-        Loading Active Job Workspace...
+        Loading Field Job Workspace...
       </div>
     )
   }
 
   const siteAddress =
+    job.street_address ||
     job.location ||
     [job.job_city, job.job_state].filter(Boolean).join(', ') ||
     'Project Site'
 
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    siteAddress
+    `${siteAddress} ${job.job_city || ''} ${job.job_state || ''}`
   )}`
 
   return (
@@ -293,205 +338,288 @@ function ActiveJobWorkspaceContent() {
           </div>
         )}
 
-        {/* 1. Scope & Schedule Header */}
-        <section className="bg-white border border-slate-200 border-t-4 border-t-blue-600 rounded-xl p-4 sm:p-6 shadow-xs space-y-4">
+        {/* Compact Job Header Banner */}
+        <section className="bg-white border border-slate-200 border-t-4 border-t-blue-600 rounded-xl p-4 sm:p-5 shadow-xs space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-              Status: {job.status}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800">
+                {job.status}
+              </span>
+              {job.job_number && (
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                  Job #{job.job_number}
+                </span>
+              )}
+              {job.warehouse_number && (
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                  WH #{job.warehouse_number}
+                </span>
+              )}
+            </div>
 
             {job.estimated_budget != null && (
-              <span className="text-sm font-extrabold text-blue-700 flex items-center">
+              <span className="text-xs sm:text-sm font-extrabold text-blue-700 flex items-center">
                 <DollarSign className="w-4 h-4 text-amber-500" />
-                Contract Est. ${Number(job.estimated_budget).toLocaleString()}
+                Est. ${Number(job.estimated_budget).toLocaleString()}
               </span>
             )}
           </div>
 
-          <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">
-              {job.title}
-            </h1>
-            <a
-              href={mapsHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-blue-600 hover:underline mt-1"
-            >
-              <MapPin className="w-4 h-4 shrink-0" />
-              <span>{siteAddress} (Tap for Turn-by-Turn Directions)</span>
-            </a>
-          </div>
-
-          {job.description && (
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5 text-blue-600" />
-                Approved Scope of Work
-              </span>
-              <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">
-                {job.description}
-              </p>
-            </div>
-          )}
-
-          {(job.required_specialties?.length || job.required_equipment?.length) ? (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {job.required_specialties?.map((sp) => (
-                <span
-                  key={sp}
-                  className="px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200"
-                >
-                  {sp}
-                </span>
-              ))}
-              {job.required_equipment?.map((eq) => (
-                <span
-                  key={eq}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-800 border border-blue-200"
-                >
-                  <Wrench className="w-3 h-3" />
-                  {eq}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </section>
-
-        {/* 2. Mobile Daily Photo Log */}
-        <section className={styles.card}>
-          <div>
-            <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <Camera className="w-5 h-5 text-blue-600" />
-              <span>Mobile Daily Photo Log</span>
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Snap before, in-progress, or restoration photos directly from the field.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <select
-              value={photoStage}
-              onChange={(e) =>
-                setPhotoStage(e.target.value as 'Before' | 'In-Progress' | 'After')
-              }
-              className="min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800"
-            >
-              <option value="Before">Stage: Before Work</option>
-              <option value="In-Progress">Stage: In-Progress</option>
-              <option value="After">Stage: Completed / Restored</option>
-            </select>
-
-            <input
-              type="text"
-              value={photoCaption}
-              onChange={(e) => setPhotoCaption(e.target.value)}
-              placeholder="Caption (e.g. Bore pit #2 backfill)"
-              className="sm:col-span-2 min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
-            />
-          </div>
-
-          <label className="w-full min-h-[48px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition">
-            <Camera className="w-4 h-4 text-amber-300" />
+          <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900">{job.title}</h1>
+          <a
+            href={mapsHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline"
+          >
+            <MapPin className="w-4 h-4 shrink-0" />
             <span>
-              {uploadingPhoto ? 'Uploading Site Photo...' : 'Take Photo or Choose from Gallery'}
+              {siteAddress}
+              {job.job_city ? `, ${job.job_city}` : ''}
+              {job.job_county ? ` (${job.job_county} County)` : ''}
+              {job.job_state ? `, ${job.job_state}` : ''}
             </span>
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              disabled={uploadingPhoto}
-              onChange={(e) => {
-                handlePhotoUpload(e.target.files?.[0])
-                e.target.value = ''
-              }}
-              className="hidden"
-            />
-          </label>
-
-          {photos.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
-              {photos.map((photo) => (
-                <a
-                  key={photo.name}
-                  href={photo.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group rounded-xl overflow-hidden border border-slate-200 bg-slate-100 block"
-                >
-                  <img
-                    src={photo.url}
-                    alt={photo.name}
-                    className="w-full h-36 object-cover group-hover:opacity-90 transition"
-                  />
-                  <div className="p-2 bg-white text-[11px] font-medium text-slate-700 truncate">
-                    {photo.name.replace(/^\d+_/, '')}
-                  </div>
-                </a>
-              ))}
-            </div>
-          )}
+          </a>
         </section>
 
-        {/* 3. Job-Tied RFI & Field Thread */}
-        <section className={styles.card}>
-          <div>
-            <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-blue-600" />
-              <span>Job-Tied RFI &amp; Field Q&amp;A Thread</span>
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Keep locate questions, change requests, and field updates permanently tied to this job.
-            </p>
-          </div>
+        {/* 3-Tab Mobile Field Switcher */}
+        <nav className={reportStyles.tabBar}>
+          <button
+            type="button"
+            onClick={() => setActiveTab('daily')}
+            className={activeTab === 'daily' ? reportStyles.tabBtnActive : reportStyles.tabBtnIdle}
+          >
+            <FileSpreadsheet className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>Daily Sheet</span>
+          </button>
 
-          <div className="space-y-2.5 max-h-[360px] overflow-y-auto">
-            {messages.length === 0 ? (
-              <p className="text-xs text-slate-400 italic bg-slate-50 p-4 rounded-xl border border-slate-200">
-                No RFIs or field notes logged yet. Post a question below to notify Kyle, Kathy, and Will.
-              </p>
-            ) : (
-              messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-extrabold text-blue-700">
-                      [{msg.message_type || 'RFI'}]
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      {new Date(msg.created_at).toLocaleString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}
-                    </span>
+          <button
+            type="button"
+            onClick={() => setActiveTab('damage')}
+            className={activeTab === 'damage' ? reportStyles.tabBtnActive : reportStyles.tabBtnIdle}
+          >
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>Damage Report</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            className={
+              activeTab === 'overview' ? reportStyles.tabBtnActive : reportStyles.tabBtnIdle
+            }
+          >
+            <Camera className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Photos &amp; RFIs</span>
+          </button>
+        </nav>
+
+        {/* Tab 1: Daily Unit Report */}
+        {activeTab === 'daily' && (
+          <DailyUnitReportForm
+            job={job}
+            orgId={orgId}
+            userId={userId}
+            crewType={crewType}
+            existingReports={dailyReports}
+            jobGallery={jobGallery}
+            onSubmitted={loadWorkspace}
+            onOpenPdf={(rep) => {
+              setPdfDamage(null)
+              setPdfDaily(rep)
+            }}
+          />
+        )}
+
+        {/* Tab 2: Construction Utility Damage Report */}
+        {activeTab === 'damage' && (
+          <DamageReportForm
+            job={job}
+            orgId={orgId}
+            userId={userId}
+            crewType={crewType}
+            existingReports={damageReports}
+            jobGallery={jobGallery}
+            onSubmitted={loadWorkspace}
+            onOpenPdf={(rep) => {
+              setPdfDaily(null)
+              setPdfDamage(rep)
+            }}
+          />
+        )}
+
+        {/* Tab 3: Scope, All Job Photos (Isolated Gallery) & RFIs */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            {job.description && (
+              <section className={styles.card}>
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-blue-600" />
+                  Approved Scope of Work
+                </span>
+                <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">{job.description}</p>
+
+                {(job.required_specialties?.length || job.required_equipment?.length) ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {job.required_specialties?.map((sp) => (
+                      <span
+                        key={sp}
+                        className="px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200"
+                      >
+                        {sp}
+                      </span>
+                    ))}
+                    {job.required_equipment?.map((eq) => (
+                      <span
+                        key={eq}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-800 border border-blue-200"
+                      >
+                        <Wrench className="w-3 h-3" />
+                        {eq}
+                      </span>
+                    ))}
                   </div>
-                  <p className="text-slate-800 leading-relaxed">{msg.content}</p>
-                </div>
-              ))
+                ) : null}
+              </section>
             )}
-          </div>
 
-          <form onSubmit={handleSendRfi} className="flex flex-col sm:flex-row gap-2.5 pt-2">
-            <input
-              type="text"
-              required
-              value={rfiText}
-              onChange={(e) => setRfiText(e.target.value)}
-              placeholder="Post a field RFI or update for K.S. Trenchco..."
-              className="flex-1 min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
-            />
-            <button type="submit" disabled={sendingRfi} className={styles.primaryBtn}>
-              <Send className="w-4 h-4 text-amber-300" />
-              <span>{sendingRfi ? 'Posting...' : 'Post RFI'}</span>
-            </button>
-          </form>
-        </section>
+            {/* General Site Photo Upload + Full Job-Isolated Gallery */}
+            <section className={styles.card}>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <Camera className="w-5 h-5 text-blue-600" />
+                  <span>Job Photo Gallery ({jobGallery.length})</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  All daily, damage, and general site photos isolated strictly to this job.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <select
+                  value={photoStage}
+                  onChange={(e) =>
+                    setPhotoStage(e.target.value as 'Before' | 'In-Progress' | 'After')
+                  }
+                  className="min-h-[46px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800"
+                >
+                  <option value="Before">Stage: Before Work</option>
+                  <option value="In-Progress">Stage: In-Progress</option>
+                  <option value="After">Stage: Completed / Restored</option>
+                </select>
+
+                <input
+                  type="text"
+                  value={photoCaption}
+                  onChange={(e) => setPhotoCaption(e.target.value)}
+                  placeholder="Caption (e.g. Bore pit #2 backfill)"
+                  className="sm:col-span-2 min-h-[46px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
+                />
+              </div>
+
+              <label className="w-full min-h-[48px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition">
+                <Camera className="w-4 h-4 text-amber-300" />
+                <span>
+                  {uploadingPhoto ? 'Uploading Site Photo...' : 'Take Photo or Choose from Gallery'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={uploadingPhoto}
+                  onChange={(e) => {
+                    handleSitePhotoUpload(e.target.files?.[0])
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
+              </label>
+
+              {jobGallery.length > 0 && (
+                <div className={reportStyles.galleryGrid}>
+                  {jobGallery.map((photo) => (
+                    <a
+                      key={photo.path}
+                      href={photo.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={reportStyles.galleryCard}
+                    >
+                      <img src={photo.url} alt={photo.label} className={reportStyles.galleryImg} />
+                      <div className={reportStyles.galleryCaption}>{photo.label}</div>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Job-Tied RFI Thread */}
+            <section className={styles.card}>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <MessageSquare className="w-5 h-5 text-blue-600" />
+                  <span>Job-Tied RFI &amp; Field Q&amp;A Thread</span>
+                </h2>
+              </div>
+
+              <div className="space-y-2.5 max-h-[340px] overflow-y-auto">
+                {messages.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    No RFIs or field notes logged yet.
+                  </p>
+                ) : (
+                  messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-blue-700">
+                          [{msg.message_type || 'RFI'}]
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {new Date(msg.created_at).toLocaleString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-slate-800 leading-relaxed">{msg.content}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form onSubmit={handleSendRfi} className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                <input
+                  type="text"
+                  required
+                  value={rfiText}
+                  onChange={(e) => setRfiText(e.target.value)}
+                  placeholder="Post a field RFI or update for K.S. Trenchco..."
+                  className="flex-1 min-h-[46px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
+                />
+                <button type="submit" disabled={sendingRfi} className={styles.primaryBtn}>
+                  <Send className="w-4 h-4 text-amber-300" />
+                  <span>{sendingRfi ? 'Posting...' : 'Post RFI'}</span>
+                </button>
+              </form>
+            </section>
+          </div>
+        )}
       </main>
+
+      <ReportPdfModal
+        dailyReport={pdfDaily}
+        damageReport={pdfDamage}
+        jobTitle={job.title}
+        onClose={() => {
+          setPdfDaily(null)
+          setPdfDamage(null)
+        }}
+      />
     </div>
   )
 }
