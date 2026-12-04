@@ -2,7 +2,12 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
-import SignaturePad from "@/components/ui/SignaturePad";
+import NdaDocumentModal from "@/components/compliance/NdaDocumentModal";
+import {
+  isDigitalNdaPath,
+  parseDigitalNda,
+  serializeDigitalNda,
+} from "@/lib/legal/nda-template";
 
 type ComplianceDoc = {
   id: string;
@@ -59,6 +64,8 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
   const supabase = createClient();
 
   const [docs, setDocs] = useState<ComplianceDoc[]>([]);
+  const [companyName, setCompanyName] = useState("");
+  const [defaultSignerName, setDefaultSignerName] = useState("");
   const [loading, setLoading] = useState(true);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [previewingKey, setPreviewingKey] = useState<string | null>(null);
@@ -67,18 +74,33 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
     null
   );
 
-  const [showNdaModal, setShowNdaModal] = useState(false);
-  const [ndaSignerName, setNdaSignerName] = useState("");
-  const [ndaSignature, setNdaSignature] = useState<string | null>(null);
+  const [ndaModalMode, setNdaModalMode] = useState<"sign" | "view" | null>(null);
   const [submittingNda, setSubmittingNda] = useState(false);
 
   const fetchDocs = useCallback(async () => {
     if (!orgId) return;
     setLoading(true);
-    const { data, error } = await supabase
-      .from("compliance_docs")
-      .select("*")
-      .eq("org_id", orgId);
+
+    const [{ data, error }, { data: orgData }, { data: authData }] = await Promise.all([
+      supabase.from("compliance_docs").select("*").eq("org_id", orgId),
+      supabase.from("organizations").select("name").eq("id", orgId).maybeSingle(),
+      supabase.auth.getUser(),
+    ]);
+
+    if (orgData?.name) {
+      setCompanyName(orgData.name);
+    }
+
+    if (authData?.user) {
+      const { data: profileData } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", authData.user.id)
+        .maybeSingle();
+      if (profileData?.full_name) {
+        setDefaultSignerName(profileData.full_name);
+      }
+    }
 
     if (!error && data) {
       setDocs(data as ComplianceDoc[]);
@@ -196,44 +218,66 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
       });
       await fetchDocs();
     } catch (err: unknown) {
-      const message = err && typeof err === "object" && "message" in err && typeof err.message === "string" ? err.message : "Upload failed.";
+      const message =
+        err && typeof err === "object" && "message" in err && typeof err.message === "string"
+          ? err.message
+          : "Upload failed.";
       setFeedback({ type: "error", text: message });
     } finally {
       setUploadingKey(null);
     }
   }
 
-  async function handleNdaSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!ndaSignerName.trim() || !ndaSignature) {
-      setFeedback({
-        type: "error",
-        text: "Please type your full legal name and sign inside the signature box.",
-      });
-      return;
-    }
-
+  async function handleNdaSignSubmit(typedSignerName: string) {
+    if (!orgId) return;
     setSubmittingNda(true);
     setFeedback(null);
 
     try {
-      const res = await fetch("/api/pdfs/nda", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          signerName: ndaSignerName.trim(),
-          signatureDataUrl: ndaSignature,
-        }),
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      const serialized = serializeDigitalNda({
+        version: "1.0",
+        companyName: companyName || typedSignerName,
+        subSignerName: typedSignerName,
+        subSignedAt: new Date().toISOString(),
+        subUserId: user?.id || "",
+        adminSignerName: null,
+        adminSignedAt: null,
+        adminUserId: null,
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not sign NDA.");
+      const ndaConfig = REQUIRED_DOCS.find((d) => d.key === "NDA")!;
+      const existing = getDocForConfig(ndaConfig);
 
-      setShowNdaModal(false);
-      setNdaSignature(null);
+      if (existing) {
+        const { error: updateErr } = await supabase
+          .from("compliance_docs")
+          .update({
+            doc_type: "NDA",
+            file_path: serialized,
+            status: "Pending",
+            rejection_reason: "",
+          })
+          .eq("id", existing.id);
+        if (updateErr) throw updateErr;
+      } else {
+        const { error: insertErr } = await supabase.from("compliance_docs").insert({
+          org_id: orgId,
+          doc_type: "NDA",
+          file_path: serialized,
+          status: "Pending",
+          rejection_reason: "",
+        });
+        if (insertErr) throw insertErr;
+      }
+
+      setNdaModalMode(null);
       setFeedback({
         type: "success",
-        text: "Confidentiality Agreement signed and stamped onto K.S. Trenchco's official PDF.",
+        text: "Confidentiality Agreement signed and submitted to K.S. Trenchco for countersignature.",
       });
       await fetchDocs();
     } catch (err: unknown) {
@@ -245,6 +289,11 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
   }
 
   async function handlePreview(config: RequiredDocConfig, filePath: string) {
+    if (isDigitalNdaPath(filePath)) {
+      setNdaModalMode("view");
+      return;
+    }
+
     setPreviewingKey(config.key);
     setFeedback(null);
 
@@ -272,6 +321,9 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
       </div>
     );
   }
+
+  const ndaDoc = docs.find((d) => ["NDA", "Confidentiality Agreement"].includes(d.doc_type));
+  const parsedNda = parseDigitalNda(ndaDoc?.file_path);
 
   return (
     <section className="space-y-5">
@@ -363,9 +415,7 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
 
                 {effectiveStatus === "Rejected" && doc?.rejection_reason && (
                   <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-800">
-                    <span className="font-semibold text-red-900 block mb-0.5">
-                      Admin Note:
-                    </span>
+                    <span className="font-semibold text-red-900 block mb-0.5">Admin Note:</span>
                     {doc.rejection_reason}
                   </div>
                 )}
@@ -396,9 +446,9 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
                     className="w-full min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-medium transition"
                   >
                     {previewingKey === req.key
-                      ? "Generating Secure Link..."
+                      ? "Loading Preview..."
                       : req.isDigitalNda
-                      ? "Preview Signed NDA PDF"
+                      ? "View Signed NDA"
                       : "Preview Uploaded File"}
                   </button>
                 )}
@@ -406,7 +456,7 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
                 {req.isDigitalNda ? (
                   <button
                     type="button"
-                    onClick={() => setShowNdaModal(true)}
+                    onClick={() => setNdaModalMode("sign")}
                     className="w-full min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition"
                   >
                     {doc ? "Re-Sign Confidentiality Agreement" : "Review & Sign NDA"}
@@ -436,99 +486,16 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
         })}
       </div>
 
-      {showNdaModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl p-5 sm:p-6 space-y-4 my-8 text-slate-100">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
-                  KS Trenchco, LLC
-                </p>
-                <h3 className="text-xl font-bold text-white">Confidentiality Agreement</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowNdaModal(false)}
-                className="text-slate-400 hover:text-white text-sm font-semibold px-2 py-1"
-              >
-                Close ✕
-              </button>
-            </div>
-
-            <div className="max-h-60 overflow-y-auto rounded-xl bg-slate-950 border border-slate-800 p-4 text-xs text-slate-300 space-y-2.5 leading-relaxed">
-              <p>
-                This Confidentiality Agreement is made by and between{" "}
-                <strong className="text-white">KS Trenchco, LLC (&ldquo;KS Trenchco&rdquo;)</strong>{" "}
-                and the undersigned (&ldquo;Employee / Contractor&rdquo;).
-              </p>
-              <p>
-                <strong className="text-white">1. Confidential Information:</strong> Includes
-                manufacturing processes and methods, know-how techniques, computer programs and
-                machines, software, costs, purchasing, operating procedures and systems, pricing,
-                customer lists, sales data, R&amp;D, and future production/marketing information.
-              </p>
-              <p>
-                <strong className="text-white">2. Non-Disclosure:</strong> Undersigned will protect
-                and safeguard all Confidential Information against unauthorized publication or
-                disclosure.
-              </p>
-              <p>
-                <strong className="text-white">3. Authorized Use Only:</strong> Undersigned will not
-                use any Confidential Information except for purposes authorized by KS Trenchco.
-              </p>
-              <p>
-                <strong className="text-white">4. Return of Materials:</strong> All documents,
-                notes, programs, and data must be returned upon termination of work with KS
-                Trenchco.
-              </p>
-              <p>
-                <strong className="text-white">5–9. Remedies &amp; Governing Law:</strong> Breach
-                entitles KS Trenchco to immediate injunctive relief. Governed by the laws of North
-                and South Carolina. Constitutes the entire agreement between the parties.
-              </p>
-            </div>
-
-            <form onSubmit={handleNdaSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Full Legal Name (or Authorized Company Representative)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={ndaSignerName}
-                  onChange={(e) => setNdaSignerName(e.target.value)}
-                  placeholder="John Smith"
-                  className="w-full min-h-[44px] rounded-xl bg-slate-950 border border-slate-700 px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
-                />
-              </div>
-
-              <SignaturePad
-                label="Draw Signature (Auto-stamped onto K.S. Trenchco's official PDF)"
-                value={ndaSignature}
-                onChange={setNdaSignature}
-              />
-
-              <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-                <button
-                  type="submit"
-                  disabled={submittingNda}
-                  className="flex-1 min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-sm transition"
-                >
-                  {submittingNda ? "Generating Signed PDF..." : "Sign & Submit NDA"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowNdaModal(false)}
-                  className="min-h-[46px] px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium transition"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <NdaDocumentModal
+        open={ndaModalMode !== null}
+        mode={ndaModalMode || "sign"}
+        companyName={companyName}
+        defaultSignerName={defaultSignerName}
+        existingRecord={parsedNda}
+        submitting={submittingNda}
+        onClose={() => setNdaModalMode(null)}
+        onSubmitSign={handleNdaSignSubmit}
+      />
     </section>
   );
 }

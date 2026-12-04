@@ -5,6 +5,13 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import MultiSelectDropdown from '@/components/ui/MultiSelectDropdown'
 import StateSelectDropdown from '@/components/ui/StateSelectDropdown'
+import NdaDocumentModal from '@/components/compliance/NdaDocumentModal'
+import {
+  DigitalNdaRecord,
+  isDigitalNdaPath,
+  parseDigitalNda,
+  serializeDigitalNda,
+} from '@/lib/legal/nda-template'
 import {
   ShieldCheck,
   Filter,
@@ -170,6 +177,7 @@ export default function AdminSubcontractorDirectory() {
   const [phoneDraft, setPhoneDraft] = useState('')
   const [emailDraft, setEmailDraft] = useState('')
   const [assignJobId, setAssignJobId] = useState('')
+  const [viewingNdaRecord, setViewingNdaRecord] = useState<DigitalNdaRecord | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   const [manualInvJobId, setManualInvJobId] = useState('')
@@ -273,6 +281,13 @@ export default function AdminSubcontractorDirectory() {
   }
 
   const handleViewStorageFile = async (filePath: string) => {
+    if (isDigitalNdaPath(filePath)) {
+      const parsed = parseDigitalNda(filePath)
+      if (parsed) {
+        setViewingNdaRecord(parsed)
+        return
+      }
+    }
     const { data } = await supabase.storage
       .from('compliance-files')
       .createSignedUrl(filePath, 300)
@@ -284,12 +299,58 @@ export default function AdminSubcontractorDirectory() {
   }
 
   const handleApproveSingleDoc = async (docId: string) => {
+    const targetDoc = docs.find((d) => d.id === docId)
+    const parsedNda = targetDoc ? parseDigitalNda(targetDoc.file_path) : null
+
+    if (targetDoc && parsedNda) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      let adminName = 'Authorized Officer'
+      if (user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('full_name')
+          .eq('id', user.id)
+          .maybeSingle()
+        if (profile?.full_name) {
+          adminName = profile.full_name
+        }
+      }
+
+      const countersignedPath = serializeDigitalNda({
+        ...parsedNda,
+        adminSignerName: adminName,
+        adminSignedAt: new Date().toISOString(),
+        adminUserId: user?.id || '',
+      })
+
+      const { error } = await supabase
+        .from('compliance_docs')
+        .update({
+          file_path: countersignedPath,
+          status: 'Approved',
+          rejection_reason: '',
+        })
+        .eq('id', docId)
+
+      if (error) {
+        setStatusMsg(`Error countersigning NDA: ${error.message}`)
+        return
+      }
+
+      await loadAllAdminData()
+      setStatusMsg('✓ NDA countersigned with K.S. Trenchco officer signature & marked Approved.')
+      return
+    }
+
     await supabase
       .from('compliance_docs')
-      .update({ status: 'Verified' })
+      .update({ status: 'Approved' })
       .eq('id', docId)
     await loadAllAdminData()
-    setStatusMsg('✓ Document marked Verified.')
+    setStatusMsg('✓ Document marked Approved.')
   }
 
   const handleAssignJobToSub = async () => {
@@ -511,7 +572,16 @@ export default function AdminSubcontractorDirectory() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => router.push('/admin/compliance')} className={styles.yellowBtn}>
+              <FileText className="w-4 h-4 text-slate-950" />
+              <span>Compliance &amp; NDA Queue</span>
+              {docs.filter((d) => d.status === 'Pending').length > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-slate-950 text-amber-300 text-[10px] font-extrabold">
+                  {docs.filter((d) => d.status === 'Pending').length}
+                </span>
+              )}
+            </button>
             <button onClick={() => router.push('/jobs')} className={styles.secondaryBtn}>
               <Briefcase className="w-4 h-4 text-blue-600" />
               <span className="hidden sm:inline">Public Board</span>
@@ -1256,7 +1326,7 @@ export default function AdminSubcontractorDirectory() {
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-blue-600" />
-                  Compliance Vault Files (W-9, COI, License)
+                  Compliance Vault &amp; NDA Files
                 </h4>
                 <button
                   type="button"
@@ -1269,7 +1339,7 @@ export default function AdminSubcontractorDirectory() {
 
               {docs.filter((d) => d.org_id === selectedSub.id).length === 0 ? (
                 <p className="text-xs text-slate-400 italic">
-                  No W-9, COI, or License uploaded yet.
+                  No W-9, COI, License, or NDA uploaded yet.
                 </p>
               ) : (
                 docs
@@ -1281,7 +1351,7 @@ export default function AdminSubcontractorDirectory() {
                     >
                       <span className="font-semibold text-slate-800">{d.doc_type}</span>
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[11px]">
+                        <span className={`px-2 py-0.5 rounded font-bold text-[11px] ${d.status === 'Approved' || d.status === 'Verified' ? 'bg-emerald-50 text-emerald-700' : d.status === 'Rejected' ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'}`}>
                           {d.status}
                         </span>
                         {d.file_path && (
@@ -1294,7 +1364,7 @@ export default function AdminSubcontractorDirectory() {
                             View
                           </button>
                         )}
-                        {d.status !== 'Verified' && (
+                        {d.status !== 'Verified' && d.status !== 'Approved' && (
                           <button
                             type="button"
                             onClick={() => handleApproveSingleDoc(d.id)}
@@ -1493,6 +1563,13 @@ export default function AdminSubcontractorDirectory() {
           </div>
         </div>
       )}
+          <NdaDocumentModal
+        open={viewingNdaRecord !== null}
+        mode="view"
+        companyName={viewingNdaRecord?.companyName || selectedSub?.name || ''}
+        existingRecord={viewingNdaRecord}
+        onClose={() => setViewingNdaRecord(null)}
+      />
     </div>
   )
 }

@@ -3,6 +3,12 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { createBrowserClient } from "@supabase/ssr";
+import { NdaDocumentSheet } from "@/components/compliance/NdaDocumentModal";
+import {
+  isDigitalNdaPath,
+  parseDigitalNda,
+  serializeDigitalNda,
+} from "@/lib/legal/nda-template";
 
 type QueueItem = {
   id: string;
@@ -51,7 +57,12 @@ export default function AdminComplianceQueuePage() {
     }
 
     const { data, error } = await query;
-    if (!error && data) {
+    if (error) {
+      setToast(`Could not load compliance queue: ${error.message}`);
+      setLoadingList(false);
+      return;
+    }
+    if (data) {
       const typed = data as unknown as QueueItem[];
       setItems(typed);
       if (typed.length > 0 && !typed.some((i) => i.id === selectedId)) {
@@ -69,6 +80,7 @@ export default function AdminComplianceQueuePage() {
   }, [loadQueue]);
 
   const selectedItem = items.find((i) => i.id === selectedId) || null;
+  const selectedDigitalNda = selectedItem ? parseDigitalNda(selectedItem.file_path) : null;
 
   useEffect(() => {
     async function loadDocumentPreview() {
@@ -80,8 +92,14 @@ export default function AdminComplianceQueuePage() {
       setExpDate(selectedItem.expiration_date || "");
       setRejectReason(selectedItem.rejection_reason || "");
       setShowRejectBox(false);
-      setLoadingPreview(true);
 
+      if (isDigitalNdaPath(selectedItem.file_path)) {
+        setSignedUrl(null);
+        setLoadingPreview(false);
+        return;
+      }
+
+      setLoadingPreview(true);
       const { data } = await supabase.storage
         .from("compliance-files")
         .createSignedUrl(selectedItem.file_path, 300);
@@ -102,6 +120,54 @@ export default function AdminComplianceQueuePage() {
 
     setSaving(true);
     setToast(null);
+
+    if (decision === "Approved" && selectedDigitalNda) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      let adminName = "Authorized Officer";
+      if (user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("full_name")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (profile?.full_name) {
+          adminName = profile.full_name;
+        }
+      }
+
+      const countersignedPath = serializeDigitalNda({
+        ...selectedDigitalNda,
+        adminSignerName: adminName,
+        adminSignedAt: new Date().toISOString(),
+        adminUserId: user?.id || "",
+      });
+
+      const { error } = await supabase
+        .from("compliance_docs")
+        .update({
+          file_path: countersignedPath,
+          status: "Approved",
+          rejection_reason: "",
+        })
+        .eq("id", selectedItem.id);
+
+      setSaving(false);
+
+      if (error) {
+        setToast(`Error countersigning NDA: ${error.message}`);
+        return;
+      }
+
+      setToast(
+        `Countersigned and approved NDA for ${selectedItem.organizations?.name || "Subcontractor"}.`
+      );
+      setShowRejectBox(false);
+      await loadQueue();
+      return;
+    }
 
     const { error } = await supabase
       .from("compliance_docs")
@@ -218,7 +284,7 @@ export default function AdminComplianceQueuePage() {
                       </span>
                       <span
                         className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                          item.status === "Approved"
+                          item.status === "Approved" || item.status === "Verified"
                             ? "bg-emerald-500/15 text-emerald-300"
                             : item.status === "Rejected"
                             ? "bg-red-500/15 text-red-300"
@@ -232,6 +298,8 @@ export default function AdminComplianceQueuePage() {
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       {item.expiration_date
                         ? `Expires: ${item.expiration_date}`
+                        : isDigitalNdaPath(item.file_path)
+                        ? "Digital Agreement • Ready to Countersign"
                         : "No expiration date set"}
                     </p>
                   </button>
@@ -257,38 +325,64 @@ export default function AdminComplianceQueuePage() {
                       {selectedItem.organizations?.contact_email}
                     </p>
                   </div>
-                  {signedUrl && (
-                    <a
-                      href={signedUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-semibold text-amber-400 hover:underline"
+                  {selectedDigitalNda ? (
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="text-xs font-semibold text-amber-400 hover:underline self-start sm:self-auto"
                     >
-                      Open Fullscreen ↗
-                    </a>
+                      Print Agreement ↗
+                    </button>
+                  ) : (
+                    signedUrl && (
+                      <a
+                        href={signedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-amber-400 hover:underline"
+                      >
+                        Open Fullscreen ↗
+                      </a>
+                    )
                   )}
                 </div>
 
                 {/* Embedded Document Viewer */}
-                <div className="w-full h-[420px] sm:h-[500px] rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center">
-                  {loadingPreview ? (
-                    <p className="text-sm text-slate-400">Loading secure document preview...</p>
-                  ) : !signedUrl ? (
-                    <p className="text-sm text-red-300">Unable to load document preview.</p>
-                  ) : isImage ? (
-                    <img
-                      src={signedUrl}
-                      alt={selectedItem.doc_type}
-                      className="max-h-full max-w-full object-contain"
+                {selectedDigitalNda ? (
+                  <div className="max-h-[520px] overflow-y-auto rounded-xl bg-slate-950 border border-slate-800 p-3 sm:p-4">
+                    <NdaDocumentSheet
+                      companyName={
+                        selectedDigitalNda.companyName ||
+                        selectedItem.organizations?.name ||
+                        "Subcontractor"
+                      }
+                      subSignerName={selectedDigitalNda.subSignerName}
+                      subSignedAt={selectedDigitalNda.subSignedAt}
+                      adminSignerName={selectedDigitalNda.adminSignerName}
+                      adminSignedAt={selectedDigitalNda.adminSignedAt}
                     />
-                  ) : (
-                    <iframe
-                      src={signedUrl}
-                      title={selectedItem.doc_type}
-                      className="w-full h-full border-0"
-                    />
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <div className="w-full h-[420px] sm:h-[500px] rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center">
+                    {loadingPreview ? (
+                      <p className="text-sm text-slate-400">Loading secure document preview...</p>
+                    ) : !signedUrl ? (
+                      <p className="text-sm text-red-300">Unable to load document preview.</p>
+                    ) : isImage ? (
+                      <img
+                        src={signedUrl}
+                        alt={selectedItem.doc_type}
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <iframe
+                        src={signedUrl}
+                        title={selectedItem.doc_type}
+                        className="w-full h-full border-0"
+                      />
+                    )}
+                  </div>
+                )}
 
                 {/* Expiration Date + Approve / Reject Controls */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-2">
@@ -299,8 +393,9 @@ export default function AdminComplianceQueuePage() {
                     <input
                       type="date"
                       value={expDate}
+                      disabled={Boolean(selectedDigitalNda)}
                       onChange={(e) => setExpDate(e.target.value)}
-                      className="w-full min-h-[44px] rounded-xl bg-slate-950 border border-slate-700 px-3 text-sm text-white focus:outline-none focus:border-amber-400"
+                      className="w-full min-h-[44px] rounded-xl bg-slate-950 border border-slate-700 disabled:opacity-40 px-3 text-sm text-white focus:outline-none focus:border-amber-400"
                     />
                   </div>
 
@@ -310,7 +405,11 @@ export default function AdminComplianceQueuePage() {
                     onClick={() => handleDecision("Approved")}
                     className="min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-sm transition"
                   >
-                    {saving ? "Saving..." : "Approve Document ✓"}
+                    {saving
+                      ? "Saving..."
+                      : selectedDigitalNda
+                      ? "Approve & Countersign NDA ✓"
+                      : "Approve Document ✓"}
                   </button>
 
                   <button
@@ -333,7 +432,7 @@ export default function AdminComplianceQueuePage() {
                       type="text"
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
-                      placeholder="e.g., COI expired or missing K.S. Trenchco as Certificate Holder"
+                      placeholder="e.g., Please sign using full legal representative name"
                       className="w-full min-h-[44px] rounded-xl bg-slate-950 border border-red-500/40 px-3 text-sm text-white placeholder-slate-500 focus:outline-none"
                     />
                     <button
