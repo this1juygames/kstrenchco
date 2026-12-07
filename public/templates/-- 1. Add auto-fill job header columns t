@@ -1,0 +1,223 @@
+-- 1. Add auto-fill job header columns to jobs
+ALTER TABLE public.jobs
+  ADD COLUMN IF NOT EXISTS contract_name text,
+  ADD COLUMN IF NOT EXISTS job_number text,
+  ADD COLUMN IF NOT EXISTS exchange text,
+  ADD COLUMN IF NOT EXISTS warehouse_number text,
+  ADD COLUMN IF NOT EXISTS street_address text,
+  ADD COLUMN IF NOT EXISTS job_county text;
+
+-- 2. Seed internal In-House organization so jobs can be assigned to In-House Crews or Subcontractors
+INSERT INTO public.organizations (name, company_type, is_compliant, onboarding_completed)
+SELECT 'K.S. Trenchco (In-House Crew)', 'In_House', true, true
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.organizations WHERE company_type = 'In_House'
+);
+
+-- 3. Daily Unit Reports table (mirrors KS Trencho Daily Unit Report)
+CREATE TABLE IF NOT EXISTS public.daily_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id uuid NOT NULL REFERENCES public.jobs(id) ON DELETE CASCADE,
+  org_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  submitted_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  crew_type text NOT NULL DEFAULT 'Subcontractor',
+
+  contract_name text,
+  foreman_name text,
+  work_date date NOT NULL DEFAULT CURRENT_DATE,
+  day_of_week text,
+  crew_number text,
+  job_number text,
+  exchange text,
+  street_address text,
+  city text,
+  county text,
+  state text DEFAULT 'SC',
+  warehouse_number text,
+  arpa_info text,
+
+  unit_rows jsonb NOT NULL DEFAULT '[]'::jsonb,
+  employee_rows jsonb NOT NULL DEFAULT '[]'::jsonb,
+
+  photo_paths text[] NOT NULL DEFAULT '{}'::text[],
+  supervisor_signature text,
+  supervisor_signed_date date,
+  status text NOT NULL DEFAULT 'Submitted',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 4. Construction Utility Damage Reports table (mirrors 2-page Damage Report)
+CREATE TABLE IF NOT EXISTS public.damage_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id uuid NOT NULL REFERENCES public.jobs(id) ON DELETE CASCADE,
+  org_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  submitted_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  crew_type text NOT NULL DEFAULT 'Subcontractor',
+
+  job_number text,
+  warehouse_number text,
+  contract_name text,
+  street_address text,
+  city text,
+  county text,
+  state text DEFAULT 'SC',
+
+  report_date date NOT NULL DEFAULT CURRENT_DATE,
+  machine_operator text,
+  locate_date date,
+  damage_datetime timestamptz,
+  ticket_number text,
+  locate_company text,
+  utility_owner text,
+  utility_damaged text,
+  utility_size text,
+  live_or_abandoned text,
+  locate_accurate boolean,
+  measurement_off_feet numeric,
+  measurement_off_inches numeric,
+  locates_painted boolean DEFAULT false,
+  locates_flagged boolean DEFAULT false,
+  pictures_taken boolean DEFAULT true,
+  pictures_count integer DEFAULT 0,
+  locate_sketch_attached boolean DEFAULT false,
+  locate_sketch_on_site boolean DEFAULT false,
+  hand_dig_24_inches boolean,
+  line_exposed_by_hand boolean,
+  damage_by text,
+  cause_code text,
+  operator_supervisor text,
+  what_happened text,
+  why_it_happened text,
+  prevention_steps text,
+
+  damage_comments text,
+  photo_paths text[] NOT NULL DEFAULT '{}'::text[],
+  sketch_paths text[] NOT NULL DEFAULT '{}'::text[],
+  operator_signature text,
+  operator_signed_date date,
+  supervisor_signature text,
+  supervisor_signed_date date,
+
+  -- Admin-only sign-off & claims fields
+  manager_signature text,
+  manager_signed_date date,
+  ok_to_pay boolean,
+  ok_to_pay_date date,
+  dept_code text,
+  claim_number text,
+  amount_paid numeric,
+  date_closed date,
+  check_number text,
+  po_number text,
+
+  status text NOT NULL DEFAULT 'Submitted',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 5. Enable RLS & Job-Isolated Access Policies
+ALTER TABLE public.daily_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.damage_reports ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "daily_reports_select_policy" ON public.daily_reports;
+CREATE POLICY "daily_reports_select_policy" ON public.daily_reports
+FOR SELECT TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND (p.role IN ('Admin', 'Internal_Admin') OR p.org_id = daily_reports.org_id)
+  )
+);
+
+DROP POLICY IF EXISTS "daily_reports_insert_policy" ON public.daily_reports;
+CREATE POLICY "daily_reports_insert_policy" ON public.daily_reports
+FOR INSERT TO authenticated
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND (p.role IN ('Admin', 'Internal_Admin') OR p.org_id = daily_reports.org_id)
+  )
+);
+
+DROP POLICY IF EXISTS "daily_reports_update_policy" ON public.daily_reports;
+CREATE POLICY "daily_reports_update_policy" ON public.daily_reports
+FOR UPDATE TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND (p.role IN ('Admin', 'Internal_Admin') OR p.org_id = daily_reports.org_id)
+  )
+);
+
+DROP POLICY IF EXISTS "damage_reports_select_policy" ON public.damage_reports;
+CREATE POLICY "damage_reports_select_policy" ON public.damage_reports
+FOR SELECT TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND (p.role IN ('Admin', 'Internal_Admin') OR p.org_id = damage_reports.org_id)
+  )
+);
+
+DROP POLICY IF EXISTS "damage_reports_insert_policy" ON public.damage_reports;
+CREATE POLICY "damage_reports_insert_policy" ON public.damage_reports
+FOR INSERT TO authenticated
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND (p.role IN ('Admin', 'Internal_Admin') OR p.org_id = damage_reports.org_id)
+  )
+);
+
+DROP POLICY IF EXISTS "damage_reports_update_policy" ON public.damage_reports;
+CREATE POLICY "damage_reports_update_policy" ON public.damage_reports
+FOR UPDATE TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND (p.role IN ('Admin', 'Internal_Admin') OR p.org_id = damage_reports.org_id)
+  )
+);
+
+-- 6. Storage isolation on job-media bucket (scoped by org folder; admins can access any job folder)
+DROP POLICY IF EXISTS "job_media_isolated_select" ON storage.objects;
+CREATE POLICY "job_media_isolated_select" ON storage.objects
+FOR SELECT TO authenticated
+USING (
+  bucket_id = 'job-media'
+  AND EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND (
+        p.role IN ('Admin', 'Internal_Admin')
+        OR (storage.foldername(name))[1] = p.org_id::text
+      )
+  )
+);
+
+DROP POLICY IF EXISTS "job_media_isolated_insert" ON storage.objects;
+CREATE POLICY "job_media_isolated_insert" ON storage.objects
+FOR INSERT TO authenticated
+WITH CHECK (
+  bucket_id = 'job-media'
+  AND EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND (
+        p.role IN ('Admin', 'Internal_Admin')
+        OR (storage.foldername(name))[1] = p.org_id::text
+      )
+  )
+);
+
+-- 7. Enable Supabase Realtime so Admin updates automatically on submit
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.daily_reports; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.damage_reports; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+15: Daily Unit Reports, Utility Damage Reports & Realtime

@@ -2,8 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const REQUIRED_DOC_GROUPS: { key: string; matchTypes: string[] }[] = [
   { key: "W-9", matchTypes: ["W-9", "W9"] },
-  { key: "COI", matchTypes: ["COI", "General Liability COI", "Insurance"] },
-  { key: "License", matchTypes: ["License", "Trade License"] },
+  { key: "COI", matchTypes: ["COI", "General Liability COI", "General_Liability_COI", "Insurance"] },
+  { key: "License", matchTypes: ["License", "Trade License", "Trade_License"] },
   { key: "NDA", matchTypes: ["NDA", "Confidentiality Agreement"] },
 ];
 
@@ -26,7 +26,7 @@ export async function syncOrganizationCompliance(
   for (const group of REQUIRED_DOC_GROUPS) {
     const validDoc = docs.find((d) => {
       const matchesType = group.matchTypes.includes(d.doc_type);
-      const isApproved = d.status === "Approved" || d.status === "Verified";
+      const isApproved = d.status === "Approved" || d.status === "Approved";
       const notExpired = !d.expiration_date || d.expiration_date >= today;
       return matchesType && isApproved && notExpired;
     });

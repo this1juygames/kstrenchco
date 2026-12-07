@@ -1,5 +1,6 @@
 "use client";
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { createBrowserClient } from "@supabase/ssr";
@@ -45,6 +46,20 @@ export default function AdminComplianceQueuePage() {
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const notifyToast = (msg: string | null) => {
+    notifyToast(msg);
+    if (!msg) return;
+    const clean = msg.replace(/^[✓⚠️]\s*/, "");
+    if (
+      msg.toLowerCase().startsWith("error") ||
+      msg.toLowerCase().startsWith("could not") ||
+      msg.toLowerCase().startsWith("please enter")
+    ) {
+      triggerErrorPopup(clean, "Compliance Review");
+    } else {
+      triggerSuccessPopup(clean, "Compliance Updated");
+    }
+  };
 
   const loadQueue = useCallback(async () => {
     setLoadingList(true);
@@ -59,7 +74,7 @@ export default function AdminComplianceQueuePage() {
 
     const { data, error } = await query;
     if (error) {
-      setToast(`Could not load compliance queue: ${error.message}`);
+      notifyToast(`Could not load compliance queue: ${error.message}`);
       setLoadingList(false);
       return;
     }
@@ -115,12 +130,12 @@ export default function AdminComplianceQueuePage() {
   async function handleDecision(decision: "Approved" | "Rejected") {
     if (!selectedItem) return;
     if (decision === "Rejected" && !rejectReason.trim()) {
-      setToast("Please enter a short reason so the subcontractor knows what to fix.");
+      notifyToast("Please enter a short reason so the subcontractor knows what to fix.");
       return;
     }
 
     setSaving(true);
-    setToast(null);
+    notifyToast(null);
 
     if (decision === "Approved" && selectedDigitalNda) {
       const {
@@ -158,14 +173,14 @@ export default function AdminComplianceQueuePage() {
       setSaving(false);
 
       if (error) {
-        setToast(`Error countersigning NDA: ${error.message}`);
+        notifyToast(`Error countersigning NDA: ${error.message}`);
         return;
       }
 
       const syncRes = await syncOrganizationCompliance(supabase, selectedItem.org_id);
-      setToast(
+      notifyToast(
         syncRes.isCompliant
-          ? `Countersigned NDA & marked ${selectedItem.organizations?.name || "Subcontractor"} Verified Compliant ✓`
+          ? `Countersigned NDA & marked ${selectedItem.organizations?.name || "Subcontractor"} Approved ✓`
           : `Countersigned and approved NDA for ${selectedItem.organizations?.name || "Subcontractor"} (Still waiting on: ${syncRes.missingOrUnapproved.join(", ")}).`
       );
       setShowRejectBox(false);
@@ -185,15 +200,15 @@ export default function AdminComplianceQueuePage() {
     setSaving(false);
 
     if (error) {
-      setToast(`Error: ${error.message}`);
+      notifyToast(`Error: ${error.message}`);
       return;
     }
 
     const syncRes = await syncOrganizationCompliance(supabase, selectedItem.org_id);
-    setToast(
+    notifyToast(
       decision === "Approved"
         ? syncRes.isCompliant
-          ? `Approved ${selectedItem.doc_type} & marked ${selectedItem.organizations?.name || "Subcontractor"} Verified Compliant ✓`
+          ? `Approved ${selectedItem.doc_type} & marked ${selectedItem.organizations?.name || "Subcontractor"} Approved ✓`
           : `Approved ${selectedItem.doc_type} for ${selectedItem.organizations?.name || "Subcontractor"} (Still waiting on: ${syncRes.missingOrUnapproved.join(", ")}).`
         : `Rejected ${selectedItem.doc_type} and notified subcontractor.`
     );
@@ -291,7 +306,7 @@ export default function AdminComplianceQueuePage() {
                       </span>
                       <span
                         className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                          item.status === "Approved" || item.status === "Verified"
+                          item.status === "Approved" || item.status === "Approved"
                             ? "bg-emerald-500/15 text-emerald-300"
                             : item.status === "Rejected"
                             ? "bg-red-500/15 text-red-300"

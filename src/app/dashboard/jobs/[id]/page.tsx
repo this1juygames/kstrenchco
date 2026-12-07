@@ -1,5 +1,6 @@
 'use client'
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { Suspense, useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -232,12 +233,15 @@ function ActiveJobWorkspaceContent() {
     setSendingRfi(false)
 
     if (error) {
-      setToast({ type: 'err', text: `Could not post RFI: ${error.message}` })
+      const errText = `Could not post RFI: ${error.message}`
+      setToast({ type: 'err', text: errText })
+      triggerErrorPopup(errText, "Could Not Post RFI")
       return
     }
 
     setRfiText('')
     setToast({ type: 'ok', text: 'RFI posted to the job thread.' })
+    triggerSuccessPopup("RFI posted to the job thread.", "RFI Sent")
     await loadWorkspace()
   }
 
@@ -272,10 +276,12 @@ function ActiveJobWorkspaceContent() {
 
       setPhotoCaption('')
       setToast({ type: 'ok', text: 'Site photo saved to this job gallery.' })
+      triggerSuccessPopup("Site photo saved to this job gallery.", "Photo Saved")
       await loadWorkspace()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Photo upload failed.'
       setToast({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Photo Upload Failed")
     } finally {
       setUploadingPhoto(false)
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import NdaDocumentModal from "@/components/compliance/NdaDocumentModal";
@@ -38,14 +39,14 @@ const REQUIRED_DOCS: RequiredDocConfig[] = [
   },
   {
     key: "COI",
-    matchTypes: ["COI", "General Liability COI", "Insurance"],
+    matchTypes: ["COI", "General Liability COI", "General_Liability_COI", "Insurance"],
     title: "General Liability COI",
     description: "Certificate of Insurance naming K.S. Trenchco as Certificate Holder.",
     requiresExpiration: true,
   },
   {
     key: "License",
-    matchTypes: ["License", "Trade License"],
+    matchTypes: ["License", "Trade License", "Trade_License"],
     title: "Contractor / Trade License",
     description: "Active state utility, excavation, or directional boring license.",
     requiresExpiration: true,
@@ -121,7 +122,8 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
   }, [fetchDocs]);
 
   function getDocForConfig(config: RequiredDocConfig): ComplianceDoc | undefined {
-    return docs.find((d) => config.matchTypes.includes(d.doc_type));
+    const matches = docs.filter((d) => config.matchTypes.includes(d.doc_type));
+    return matches.find((d) => d.status === "Approved") || matches.find((d) => d.status === "Pending") || matches[0];
   }
 
   function isExpired(dateStr: string | null | undefined): boolean {
@@ -164,10 +166,9 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
 
     const chosenExp = expDates[config.key] || null;
     if (config.requiresExpiration && !chosenExp) {
-      setFeedback({
-        type: "error",
-        text: `Please enter the expiration date for ${config.title} before uploading.`,
-      });
+      const msg = `Please enter the expiration date for ${config.title} before uploading.`;
+      setFeedback({ type: "error", text: msg });
+      triggerErrorPopup(msg, "Missing Expiration Date");
       return;
     }
 
@@ -212,10 +213,9 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
         if (insertError) throw insertError;
       }
 
-      setFeedback({
-        type: "success",
-        text: `${config.title} uploaded and sent to K.S. Trenchco for review.`,
-      });
+      const okMsg = `${config.title} uploaded and sent to K.S. Trenchco for review.`;
+      setFeedback({ type: "success", text: okMsg });
+      triggerSuccessPopup(okMsg, "Document Uploaded");
       await fetchDocs();
     } catch (err: unknown) {
       const message =
@@ -223,6 +223,7 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
           ? err.message
           : "Upload failed.";
       setFeedback({ type: "error", text: message });
+      triggerErrorPopup(message, "Upload Failed");
     } finally {
       setUploadingKey(null);
     }
@@ -275,14 +276,14 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
       }
 
       setNdaModalMode(null);
-      setFeedback({
-        type: "success",
-        text: "Confidentiality Agreement signed and submitted to K.S. Trenchco for countersignature.",
-      });
+      const ndaMsg = "Confidentiality Agreement signed and submitted to K.S. Trenchco for countersignature.";
+      setFeedback({ type: "success", text: ndaMsg });
+      triggerSuccessPopup(ndaMsg, "NDA Signed");
       await fetchDocs();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "NDA submission failed.";
       setFeedback({ type: "error", text: message });
+      triggerErrorPopup(message, "NDA Submission Failed");
     } finally {
       setSubmittingNda(false);
     }
@@ -304,10 +305,9 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
     setPreviewingKey(null);
 
     if (error || !data?.signedUrl) {
-      setFeedback({
-        type: "error",
-        text: "Could not generate a secure preview link. Please try again.",
-      });
+      const prevErr = "Could not generate a secure preview link. Please try again.";
+      setFeedback({ type: "error", text: prevErr });
+      triggerErrorPopup(prevErr, "Preview Unavailable");
       return;
     }
 
@@ -330,7 +330,7 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
       {healthState === "green" && (
         <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-4 sm:p-5">
           <span className="inline-block text-xs font-bold uppercase tracking-wider text-emerald-600">
-            All Clear • Verified Subcontractor
+            All Clear • Approved Subcontractor
           </span>
           <h2 className="text-lg font-semibold text-slate-900 mt-0.5">
             All 4 compliance documents are approved and active.

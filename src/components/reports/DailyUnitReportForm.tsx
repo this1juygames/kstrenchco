@@ -1,5 +1,6 @@
 'use client'
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { reportStyles } from '@/styles/reports.styles'
@@ -126,6 +127,7 @@ export default function DailyUnitReportForm({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Photo upload failed.'
       setFeedback({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Photo Upload Failed")
     } finally {
       setUploadingPhoto(false)
     }
@@ -133,12 +135,49 @@ export default function DailyUnitReportForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!supervisorSignature.trim()) {
+      const msg = "Supervisor Signature is required before saving the Daily Unit Report."
+      setFeedback({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Missing Supervisor Signature")
+      return
+    }
+
     setSubmitting(true)
     setFeedback(null)
+
+    if (!workDate) {
+      const msg = "Work Date is required before saving the Daily Unit Report."
+      setFeedback({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Missing Work Date")
+      return
+    }
+
+    if (!foremanName.trim()) {
+      const msg = "Foreman Name is required before saving the Daily Unit Report."
+      setFeedback({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Missing Foreman Name")
+      return
+    }
 
     const cleanUnits = unitRows.filter(
       (r) => r.id_code || r.qty || r.reel_number || r.material_description || r.explanation
     )
+
+    if (cleanUnits.length === 0) {
+      setSubmitting(false)
+      const msg = "Please enter at least one Unit ID, Quantity, and Reel Number before submitting."
+      setFeedback({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Missing Unit Details")
+      return
+    }
+
+    if (cleanUnits.some((r) => !r.reel_number || !r.reel_number.trim())) {
+      setSubmitting(false)
+      const msg = "Reel Number is required for every unit row before saving the Daily Unit Report."
+      setFeedback({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Missing Reel Number")
+      return
+    }
     const cleanEmployees = employeeRows.filter((r) => r.employee_name.trim().length > 0)
 
     const { error } = await supabase.from('daily_reports').insert({
@@ -170,7 +209,9 @@ export default function DailyUnitReportForm({
     setSubmitting(false)
 
     if (error) {
-      setFeedback({ type: 'err', text: `Could not save Daily Report: ${error.message}` })
+      const errText = `Could not save Daily Report: ${error.message}`
+      setFeedback({ type: 'err', text: errText })
+      triggerErrorPopup(errText, "Could Not Save Daily Report")
       return
     }
 
@@ -178,6 +219,7 @@ export default function DailyUnitReportForm({
       type: 'ok',
       text: '✓ Daily Unit Report submitted & synced live to K.S. Trenchco Admin!',
     })
+    triggerSuccessPopup("Daily Unit Report submitted & synced live to K.S. Trenchco Admin!", "Daily Report Saved")
     setUnitRows([
       { id_code: '', qty: '', reel_number: '', material_description: '', pg_number: '', explanation: '' },
     ])
@@ -189,7 +231,7 @@ export default function DailyUnitReportForm({
 
   return (
     <div className="space-y-6">
-      <form onSubmit={handleSubmit} className={reportStyles.formCard}>
+      <form noValidate onSubmit={handleSubmit} className={reportStyles.formCard}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">

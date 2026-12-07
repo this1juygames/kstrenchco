@@ -1,5 +1,6 @@
 'use client'
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { reportStyles } from '@/styles/reports.styles'
@@ -134,6 +135,7 @@ export default function DamageReportForm({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Photo upload failed.'
       setFeedback({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Photo Upload Failed")
     } finally {
       setUploadingPhoto(false)
     }
@@ -146,6 +148,25 @@ export default function DamageReportForm({
     if (uploadedPhotos.length === 0) {
       setPhotosDrawerOpen(true)
       setShowMissingPhotoPopup(true)
+      return
+    }
+
+    const missingFields: string[] = []
+    if (!damageDatetime) missingFields.push("Date & Time of Damage")
+    if (!machineOperator.trim()) missingFields.push("Machine Operator")
+    if (!operatorSupervisor.trim()) missingFields.push("Operator Supervisor")
+    if (!utilityOwner.trim()) missingFields.push("Utility Owner")
+    if (!utilityDamaged.trim()) missingFields.push("Utility Damaged")
+    if (!whatHappened.trim()) missingFields.push("What Happened")
+    if (!whyItHappened.trim()) missingFields.push("Why It Happened")
+    if (!preventionSteps.trim()) missingFields.push("Prevention Steps")
+    if (!operatorSignature.trim()) missingFields.push("Operator Signature")
+    if (!supervisorSignature.trim()) missingFields.push("Supervisor Signature")
+
+    if (missingFields.length > 0) {
+      const msg = `Please complete the following required field(s): ${missingFields.join(", ")}.`
+      setFeedback({ type: 'err', text: msg })
+      triggerErrorPopup(msg, "Missing Required Info")
       return
     }
 
@@ -203,7 +224,9 @@ export default function DamageReportForm({
     setSubmitting(false)
 
     if (error) {
-      setFeedback({ type: 'err', text: `Could not submit Damage Report: ${error.message}` })
+      const errText = `Could not submit Damage Report: ${error.message}`
+      setFeedback({ type: 'err', text: errText })
+      triggerErrorPopup(errText, "Could Not Submit Damage Report")
       return
     }
 
@@ -211,6 +234,7 @@ export default function DamageReportForm({
       type: 'ok',
       text: '✓ Utility Damage Report submitted & synced live to K.S. Trenchco Admin!',
     })
+    triggerSuccessPopup("Utility Damage Report submitted & synced live to K.S. Trenchco Admin!", "Damage Report Saved")
     setUploadedPhotos([])
     setWhatHappened('')
     setWhyItHappened('')
@@ -223,7 +247,7 @@ export default function DamageReportForm({
 
   return (
     <div className="space-y-6">
-      <form onSubmit={handleSubmit} className={reportStyles.formCard}>
+      <form noValidate onSubmit={handleSubmit} className={reportStyles.formCard}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base sm:text-lg font-extrabold text-red-700 flex items-center gap-2">

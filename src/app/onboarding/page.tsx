@@ -1,5 +1,6 @@
 'use client'
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -170,7 +171,7 @@ export default function OnboardingWizardPage() {
 
     const trimmedCompany = companyName.trim()
     if (!orgId && !trimmedCompany) {
-      setErrorMsg('Please enter your Company / Business Name on Step 1 before saving.')
+      setErrorMsg('Please enter your Company / Business Name on Step 1 before saving.'); triggerErrorPopup("Please enter your Company / Business Name on Step 1 before saving.", "Missing Company Name")
       return
     }
 
@@ -230,7 +231,7 @@ export default function OnboardingWizardPage() {
 
     if (updateOrgError) {
       setSaving(false)
-      setErrorMsg(`Could not save qualification profile: ${updateOrgError.message}`)
+      setErrorMsg(`Could not save qualification profile: ${updateOrgError.message}`); triggerErrorPopup(`Could not save qualification profile: ${updateOrgError.message}`, "Could Not Save Profile")
       return
     }
 

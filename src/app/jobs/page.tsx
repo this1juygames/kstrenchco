@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import StateSelectDropdown from '@/components/ui/StateSelectDropdown'
+import SearchableAssignModal, { AssignableOrg } from '@/components/admin/SearchableAssignModal'
 import {
   ShieldCheck,
   MapPin,
@@ -112,6 +113,8 @@ export default function PublicJobBoardPage() {
   const [orgSpecialties, setOrgSpecialties] = useState<string[]>([])
   const [orgCompliant, setOrgCompliant] = useState(false)
   const [onboardingDone, setOnboardingDone] = useState(false)
+  const [allOrgs, setAllOrgs] = useState<AssignableOrg[]>([])
+  const [adminAssignJob, setAdminAssignJob] = useState<JobListing | null>(null)
 
   const [activeDrawer, setActiveDrawer] = useState<{
     job: JobListing
@@ -133,7 +136,7 @@ export default function PublicJobBoardPage() {
       const { data: openJobs } = await supabase
         .from('jobs')
         .select('*')
-        .eq('status', 'Open')
+        .in('status', ['Open', 'Open_For_Bids'])
         .order('created_at', { ascending: false })
 
       if (openJobs) setJobs(openJobs as JobListing[])
@@ -152,6 +155,13 @@ export default function PublicJobBoardPage() {
 
         if (profile) {
           setUserRole(profile.role)
+          if (profile.role === 'Admin' || profile.role === 'Internal_Admin') {
+            const { data: orgList } = await supabase
+              .from('organizations')
+              .select('*')
+              .order('name', { ascending: true })
+            if (orgList) setAllOrgs(orgList as AssignableOrg[])
+          }
           setOrgId(profile.org_id)
           const { data: org } = await supabase
             .from('organizations')
@@ -302,13 +312,22 @@ export default function PublicJobBoardPage() {
             ) : (
               <>
                 {isAdmin && (
-                  <button
-                    onClick={() => router.push('/admin/subcontractors')}
-                    className={styles.yellowBadgeBtn}
-                  >
-                    <PlusCircle className="w-4 h-4" />
-                    <span>Admin Directory</span>
-                  </button>
+                  <>
+                    <button
+                      onClick={() => router.push('/admin/jobs')}
+                      className={styles.yellowBadgeBtn}
+                    >
+                      <PlusCircle className="w-4 h-4" />
+                      <span>Admin Dispatch</span>
+                    </button>
+                    <button
+                      onClick={() => router.push('/admin/subcontractors')}
+                      className={styles.secondaryBtn}
+                    >
+                      <Users className="w-4 h-4 text-blue-600" />
+                      <span>Crew &amp; Sub Database</span>
+                    </button>
+                  </>
                 )}
                 <button
                   onClick={() => router.push('/onboarding')}
@@ -481,7 +500,16 @@ export default function PublicJobBoardPage() {
                         <span>View Scope &amp; Ask RFI</span>
                       </button>
 
-                      {userId && !canPlaceBid ? (
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          onClick={() => setAdminAssignJob(job)}
+                          className={styles.yellowBadgeBtn}
+                        >
+                          <Users className="w-4 h-4" />
+                          <span>Assign Crew / Sub</span>
+                        </button>
+                      ) : userId && !canPlaceBid ? (
                         <button
                           type="button"
                           onClick={() => handleOpenDrawer(job, 'bid')}
@@ -507,6 +535,25 @@ export default function PublicJobBoardPage() {
           )}
         </div>
       </main>
+
+      {adminAssignJob && (
+        <SearchableAssignModal
+          jobId={adminAssignJob.id}
+          jobTitle={adminAssignJob.title}
+          jobState={adminAssignJob.job_state}
+          currentAssignedOrgId={null}
+          orgs={allOrgs}
+          onClose={() => setAdminAssignJob(null)}
+          onAssigned={async () => {
+            const { data: openJobs } = await supabase
+              .from('jobs')
+              .select('*')
+              .in('status', ['Open', 'Open_For_Bids'])
+              .order('created_at', { ascending: false })
+            if (openJobs) setJobs(openJobs as JobListing[])
+          }}
+        />
+      )}
 
       {/* Slide-Over Scope Preview & Bid Drawer */}
       {activeDrawer && (

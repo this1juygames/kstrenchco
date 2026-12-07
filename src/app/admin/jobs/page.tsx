@@ -1,11 +1,13 @@
 'use client'
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import MultiSelectDropdown from '@/components/ui/MultiSelectDropdown'
 import StateSelectDropdown from '@/components/ui/StateSelectDropdown'
 import ReportPdfModal from '@/components/reports/ReportPdfModal'
+import SearchableAssignModal from '@/components/admin/SearchableAssignModal'
 import { DailyReportRecord, DamageReportRecord } from '@/components/reports/types'
 import {
   ShieldCheck,
@@ -94,6 +96,7 @@ interface JobRecord {
 }
 
 interface CrewOrSubOrg {
+  specialties?: string[] | null
   id: string
   name: string
   company_type: string
@@ -141,7 +144,18 @@ export default function AdminJobsPage() {
   const [stateFilter, setStateFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [showPostModal, setShowPostModal] = useState(false)
+  const [assignModalJob, setAssignModalJob] = useState<JobRecord | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const notifyFeedback = (msg: string | null) => {
+    notifyFeedback(msg)
+    if (!msg) return
+    const clean = msg.replace(/^[✓⚠️]\s*/, "")
+    if (msg.startsWith("⚠️") || msg.toLowerCase().includes("error")) {
+      triggerErrorPopup(clean, "Dispatch Error")
+    } else {
+      triggerSuccessPopup(clean, "Saved")
+    }
+  }
   const [realtimeAlert, setRealtimeAlert] = useState<string | null>(null)
 
   // PDF Modal & Damage Claims Editor State
@@ -189,7 +203,7 @@ export default function AdminJobsPage() {
       supabase
         .from('organizations')
         .select('*')
-        .in('company_type', ['Subcontractor', 'In_House']),
+        .order('name', { ascending: true }),
       supabase.from('job_bids').select('*').order('created_at', { ascending: false }),
       supabase.from('job_messages').select('*').order('created_at', { ascending: false }),
       supabase.from('daily_reports').select('*').order('created_at', { ascending: false }),
@@ -293,15 +307,21 @@ export default function AdminJobsPage() {
 
   const handleCreateJob = async (e: React.FormEvent) => {
     e.preventDefault()
+    const formattedLoc = streetAddress
+      ? `${streetAddress}, ${jobCity}, ${jobState}`
+      : `${jobCity}, ${jobState}`
+
     const { error } = await supabase.from('jobs').insert({
       title: jobTitle,
       description: jobDesc,
+      site_address: formattedLoc,
+      trade_category: jobSpecialties[0] || 'Directional Boring / HDD',
       contract_name: contractName.trim() || null,
       job_number: jobNumber.trim() || null,
       exchange: exchange.trim() || null,
       warehouse_number: warehouseNumber.trim() || null,
       street_address: streetAddress.trim() || null,
-      location: streetAddress ? `${streetAddress}, ${jobCity}, ${jobState}` : `${jobCity}, ${jobState}`,
+      location: formattedLoc,
       job_city: jobCity,
       job_county: jobCounty.trim() || null,
       job_state: jobState,
@@ -324,20 +344,27 @@ export default function AdminJobsPage() {
       setJobCounty('')
       setAssignedOrgOnCreate('')
       setShowPostModal(false)
-      setFeedback('✓ Job published with auto-fill headers for Daily & Damage Reports.')
+      notifyFeedback('✓ Job published with auto-fill headers for Daily & Damage Reports.')
       await loadJobsData()
+    } else {
+      setShowPostModal(false)
+      notifyFeedback(`⚠️ Error publishing job: ${error.message}`)
     }
   }
 
   const handleAssignContractor = async (jobId: string, orgId: string) => {
-    await supabase
+    const { error } = await supabase
       .from('jobs')
       .update({
         assigned_org_id: orgId || null,
         status: orgId ? 'Assigned' : 'Open',
       })
       .eq('id', jobId)
-    setFeedback('✓ Job assignment updated.')
+    if (error) {
+      notifyFeedback(`⚠️ Error assigning contractor: ${error.message}`)
+      return
+    }
+    notifyFeedback('✓ Job assignment updated.')
     await loadJobsData()
   }
 
@@ -354,13 +381,13 @@ export default function AdminJobsPage() {
         .update({ assigned_org_id: bid.org_id, status: 'Assigned' })
         .eq('id', bid.job_id),
     ])
-    setFeedback('✓ Bid awarded, competing bids closed, and subcontractor assigned to job.')
+    notifyFeedback('✓ Bid awarded, competing bids closed, and subcontractor assigned to job.')
     await loadJobsData()
   }
 
   const handleUpdateJobStatus = async (jobId: string, nextStatus: string) => {
     await supabase.from('jobs').update({ status: nextStatus }).eq('id', jobId)
-    setFeedback(`✓ Job status updated to ${nextStatus}.`)
+    notifyFeedback(`✓ Job status updated to ${nextStatus}.`)
     await loadJobsData()
   }
 
@@ -399,7 +426,7 @@ export default function AdminJobsPage() {
       .eq('id', editingClaimReport.id)
 
     setEditingClaimReport(null)
-    setFeedback('✓ Damage report manager sign-off & claims fields saved to PDF.')
+    notifyFeedback('✓ Damage report manager sign-off & claims fields saved to PDF.')
     await loadJobsData()
   }
 
@@ -584,22 +611,22 @@ export default function AdminJobsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                      Assigned In-House Crew or Subcontractor
+                      Assigned Crew or Subcontractor
                     </label>
-                    <select
-                      value={job.assigned_org_id || ''}
-                      onChange={(e) => handleAssignContractor(job.id, e.target.value)}
-                      className={styles.selectInput}
-                    >
-                      <option value="">Unassigned (Open for Bids)</option>
-                      {orgs.map((org) => (
-                        <option key={org.id} value={org.id}>
-                          {org.company_type === 'In_House' ? '[IN-HOUSE] ' : '[SUB] '}
-                          {org.name} ({org.base_state || 'SC'})
-                          {org.is_compliant ? ' • Verified' : ''}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-300">
+                      <span className="text-xs font-extrabold text-slate-900 truncate">
+                        {assignedOrg
+                          ? `${assignedOrg.company_type === 'In_House' ? '[IN-HOUSE] ' : ''}${assignedOrg.name}`
+                          : 'Unassigned (Open on Bid Board)'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAssignModalJob(job)}
+                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shrink-0 transition"
+                      >
+                        {assignedOrg ? 'Change / Reassign' : 'Search & Assign'}
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -1135,6 +1162,26 @@ export default function AdminJobsPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {assignModalJob && (
+        <SearchableAssignModal
+          jobId={assignModalJob.id}
+          jobTitle={assignModalJob.title}
+          jobNumber={assignModalJob.job_number}
+          jobState={assignModalJob.job_state}
+          currentAssignedOrgId={assignModalJob.assigned_org_id}
+          orgs={orgs}
+          onClose={() => setAssignModalJob(null)}
+          onAssigned={async (assignedName) => {
+            notifyFeedback(
+              assignedName
+                ? `✓ Job assigned to ${assignedName}. They can now open Daily & Damage Reports.`
+                : '✓ Job unassigned and returned to Open status.'
+            )
+            await loadJobsData()
+          }}
+        />
       )}
 
       <ReportPdfModal
