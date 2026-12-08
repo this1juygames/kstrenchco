@@ -373,18 +373,6 @@ export default function ComplianceVault({ orgId }: { orgId: string }) {
         </div>
       )}
 
-      {feedback && (
-        <div
-          className={`rounded-xl p-3.5 text-sm border ${
-            feedback.type === "error"
-              ? "bg-red-50 border-red-200 text-red-700"
-              : "bg-emerald-50 border-emerald-200 text-emerald-700"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
-
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {evaluated.map(({ req, doc, effectiveStatus, expiringSoon }) => {
           const badgeStyle =

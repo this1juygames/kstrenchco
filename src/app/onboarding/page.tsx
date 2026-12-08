@@ -236,6 +236,7 @@ export default function OnboardingWizardPage() {
     }
 
     setSaving(false)
+    triggerSuccessPopup("Qualification profile saved!", "Profile Saved")
     router.push(goToVault ? '/dashboard' : '/jobs')
     router.refresh()
   }

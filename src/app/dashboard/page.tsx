@@ -1,5 +1,6 @@
 'use client'
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -12,6 +13,7 @@ import {
   PlusCircle,
 } from 'lucide-react'
 import ComplianceVault from '@/components/compliance/ComplianceVault'
+import MyProfileAndDirectDeposit from '@/components/profile/MyProfileAndDirectDeposit'
 
 const styles = {
   pageWrapper: 'min-h-screen bg-slate-50 text-slate-900 pb-16',
@@ -58,6 +60,8 @@ interface SubInvoice {
 export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null)
   const [orgId, setOrgId] = useState<string | null>(null)
+  const [orgName, setOrgName] = useState<string | null>(null)
+  const [isInHouse, setIsInHouse] = useState(false)
   const [isCompliant, setIsCompliant] = useState(false)
   const [expiredDocNames, setExpiredDocNames] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
@@ -88,9 +92,12 @@ export default function DashboardPage() {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('org_id, role')
+      .select('org_id, role, employment_type')
       .eq('id', user.id)
       .maybeSingle()
+
+    const profileIsInHouse = profile?.employment_type === 'In_House'
+    if (profileIsInHouse) setIsInHouse(true)
 
     // If an Admin hits /dashboard, take them to the Admin Command Center
     if (profile?.role === 'Admin' || profile?.role === 'Internal_Admin') {
@@ -105,7 +112,7 @@ export default function DashboardPage() {
       const [orgRes, docsRes, jobsRes, invRes] = await Promise.all([
         supabase
           .from('organizations')
-          .select('is_compliant')
+          .select('is_compliant, company_type, name')
           .eq('id', profile.org_id)
           .single(),
         supabase
@@ -123,7 +130,13 @@ export default function DashboardPage() {
           .order('created_at', { ascending: false }),
       ])
 
-      if (orgRes.data) setIsCompliant(Boolean(orgRes.data.is_compliant))
+      if (orgRes.data) {
+        setIsCompliant(Boolean(orgRes.data.is_compliant))
+        setOrgName(orgRes.data.name || null)
+        if (orgRes.data.company_type === 'In_House') {
+          setIsInHouse(true)
+        }
+      }
       if (docsRes.data) {
         const expired = (docsRes.data as { doc_type: string; expiration_date: string | null }[])
           .filter((d) => d.expiration_date && d.expiration_date < today)
@@ -152,11 +165,11 @@ export default function DashboardPage() {
     if (!orgId || !selectedJobId || !invoiceNumber || !invoiceAmount) return
 
     if (!isCompliant || expiredDocNames.length > 0) {
-      setInvMsg(
+      const blockReason =
         expiredDocNames.length > 0
-          ? `Invoice Blocked: Your ${expiredDocNames.join(", ")} has expired. Upload your renewal in the Compliance Vault above before submitting an invoice.`
-          : "Invoice Blocked: All 4 compliance documents (W-9, COI, License, NDA) must be Approved in your Compliance Vault before submitting an invoice."
-      )
+          ? `Your ${expiredDocNames.join(", ")} has expired. Upload your renewal in the Compliance Vault above before submitting an invoice.`
+          : "All 4 compliance documents (W-9, COI, License, NDA) must be Approved in your Compliance Vault before submitting an invoice."
+      triggerErrorPopup(blockReason, "Invoice Blocked")
       return
     }
 
@@ -187,17 +200,18 @@ export default function DashboardPage() {
     })
 
     if (error) {
-      setInvMsg(`Error submitting invoice: ${error.message}`)
+      triggerErrorPopup(`Error submitting invoice: ${error.message}`, "Invoice Failed")
     } else {
-      setInvMsg(
-        isCompliant
-          ? `✓ Invoice #${invoiceNumber} submitted to K.S. Trencho for payout review!`
-          : `⚠️ Invoice #${invoiceNumber} recorded, but placed on Hold (Held_Compliance) until your W-9, COI, License & NDA are verified.`
-      )
+      const submittedNum = invoiceNumber
       setInvoiceNumber('')
       setInvoiceAmount('')
       setInvoiceFile(null)
       await loadPortalData()
+      if (isCompliant) {
+        triggerSuccessPopup(`Invoice #${submittedNum} submitted to K.S. Trenchco for payout review!`, "Invoice Submitted")
+      } else {
+        triggerErrorPopup(`Invoice #${submittedNum} recorded, but placed on Hold until your W-9, COI, License & NDA are verified.`, "Compliance Hold")
+      }
     }
     setSubmittingInv(false)
   }
@@ -260,10 +274,18 @@ export default function DashboardPage() {
       </header>
 
       <main className={styles.mainContainer}>
-        {/* 1. COMPLIANCE HEALTH BAR + 4-CARD VAULT (W-9, COI, LICENSE, NDA) */}
-        {orgId && <ComplianceVault orgId={orgId} />}
+        {/* 1. PERSONAL PROFILE, CREW SCHEDULE & DIRECT DEPOSIT (LOCKED TO KATHY & KYLE) */}
+        <MyProfileAndDirectDeposit
+          isInHouse={isInHouse}
+          orgId={orgId}
+          orgName={orgName}
+        />
 
-        {/* 2. SUBMIT INVOICE & BILLING LEDGER */}
+        {/* 2. COMPLIANCE HEALTH BAR + 4-CARD VAULT (SUBCONTRACTORS ONLY) */}
+        {!isInHouse && orgId && <ComplianceVault orgId={orgId} />}
+
+        {/* 3. SUBMIT INVOICE & BILLING LEDGER (SUBCONTRACTORS ONLY) */}
+        {!isInHouse && (
         <section className={styles.sectionCard}>
           <div className="flex items-center justify-between">
             <div>
@@ -276,12 +298,6 @@ export default function DashboardPage() {
               </p>
             </div>
           </div>
-
-          {invMsg && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950">
-              {invMsg}
-            </div>
-          )}
 
           {myJobs.length === 0 ? (
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
@@ -407,6 +423,7 @@ export default function DashboardPage() {
             </div>
           )}
         </section>
+        )}
       </main>
     </div>
   )

@@ -245,19 +245,6 @@ export default function DailyUnitReportForm({
           <span className={reportStyles.autoBadge}>Auto-Filled Job Header</span>
         </div>
 
-        {feedback && (
-          <div
-            className={`p-3.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-              feedback.type === 'err'
-                ? 'bg-red-50 border-red-200 text-red-700'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{feedback.text}</span>
-          </div>
-        )}
-
         {/* 1. Auto-Filled Job Header */}
         <div className={reportStyles.autoHeaderBox}>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

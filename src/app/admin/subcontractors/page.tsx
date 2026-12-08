@@ -1,6 +1,7 @@
 'use client'
 
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
+import DirectDepositPayrollPanel from "@/components/admin/DirectDepositPayrollPanel";
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -307,7 +308,11 @@ export default function AdminSubcontractorDirectory() {
 
   const handleSaveAdminProfileEdits = async () => {
     if (!selectedSub) return
-    const { error } = await supabase
+
+    const savedParts: string[] = ['contact info & admin notes']
+
+    // 1. Save contact details & internal admin notes
+    const { error: orgError } = await supabase
       .from('organizations')
       .update({
         admin_notes: notesDraft,
@@ -316,17 +321,77 @@ export default function AdminSubcontractorDirectory() {
       })
       .eq('id', selectedSub.id)
 
-    if (!error) {
-      const updated = {
-        ...selectedSub,
-        admin_notes: notesDraft,
-        primary_phone: phoneDraft,
-        contact_email: emailDraft,
-      }
-      setSubs((prev) => prev.map((s) => (s.id === selectedSub.id ? updated : s)))
-      setSelectedSub(updated)
-      notifyStatus('✓ Contractor contact info & admin notes saved permanently to profile.')
+    if (orgError) {
+      triggerErrorPopup(`Could not save contractor info: ${orgError.message}`, 'Save Failed')
+      return
     }
+
+    // 2. If a job was selected in "Assign a Job" without clicking its local button, assign it now
+    if (assignJobId) {
+      const { error: jobError } = await supabase
+        .from('jobs')
+        .update({
+          assigned_org_id: selectedSub.id,
+          status: 'Assigned',
+        })
+        .eq('id', assignJobId)
+
+      if (jobError) {
+        triggerErrorPopup(
+          `Profile info saved, but could not assign job: ${jobError.message}`,
+          'Job Assignment Failed'
+        )
+        return
+      }
+
+      const assignedJob = jobs.find((j) => j.id === assignJobId)
+      savedParts.push(
+        assignedJob ? `assigned job (${assignedJob.title})` : 'assigned job'
+      )
+      setAssignJobId('')
+    }
+
+    // 3. If a manual invoice was filled out without clicking its local button, log it now
+    if (manualInvJobId && manualInvNumber.trim() && manualInvAmount) {
+      let pdfPath: string | null = null
+      if (manualInvFile) {
+        const ext = manualInvFile.name.split('.').pop()
+        const path = `${selectedSub.id}/INV-${manualInvNumber.trim()}-${Date.now()}.${ext}`
+        const { error: upErr } = await supabase.storage
+          .from('compliance-files')
+          .upload(path, manualInvFile, { upsert: true })
+        if (!upErr) pdfPath = path
+      }
+
+      const { error: invError } = await supabase.from('invoices').insert({
+        job_id: manualInvJobId,
+        org_id: selectedSub.id,
+        invoice_number: manualInvNumber.trim(),
+        amount: Number(manualInvAmount),
+        pdf_path: pdfPath,
+        status: 'Submitted',
+      })
+
+      if (invError) {
+        triggerErrorPopup(
+          `Profile info saved, but could not log invoice: ${invError.message}`,
+          'Invoice Save Failed'
+        )
+        return
+      }
+
+      savedParts.push(`invoice #${manualInvNumber.trim()}`)
+      setManualInvNumber('')
+      setManualInvAmount('')
+      setManualInvFile(null)
+    }
+
+    await loadAllAdminData()
+    setSelectedSub(null)
+    triggerSuccessPopup(
+      `Saved ${savedParts.join(' + ')} permanently to ${selectedSub.name}'s profile!`,
+      'All Changes Saved'
+    )
   }
 
   const handleToggleCompliance = async () => {
@@ -624,7 +689,7 @@ export default function AdminSubcontractorDirectory() {
 
   const handleCreateJob = async (e: React.FormEvent) => {
     e.preventDefault()
-    await supabase.from('jobs').insert({
+    const { error } = await supabase.from('jobs').insert({
       title: jobTitle,
       description: jobDesc,
       location: `${jobCity}, ${jobState}`,
@@ -636,8 +701,13 @@ export default function AdminSubcontractorDirectory() {
       estimated_budget: jobBudget,
       status: 'Open',
     })
+    if (error) {
+      triggerErrorPopup(`Could not post job: ${error.message}`, "Post Failed")
+      return
+    }
     setShowPostModal(false)
     await loadAllAdminData()
+    triggerSuccessPopup("Official K.S. Trenchco job posted to the board.", "Job Posted")
   }
 
   const handleSignOut = async () => {
@@ -664,6 +734,10 @@ export default function AdminSubcontractorDirectory() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => router.push('/admin/in-house')} className={styles.secondaryBtn}>
+              <Users className="w-4 h-4 text-blue-600" />
+              <span>In-House Team</span>
+            </button>
             <button onClick={() => router.push('/admin/compliance')} className={styles.yellowBtn}>
               <FileText className="w-4 h-4 text-slate-950" />
               <span>Compliance &amp; NDA Queue</span>
@@ -1085,12 +1159,6 @@ export default function AdminSubcontractorDirectory() {
               </div>
             </div>
 
-            {statusMsg && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 print:hidden">
-                {statusMsg}
-              </div>
-            )}
-
             {(() => {
               const subJobs = jobs.filter((j) => j.assigned_org_id === selectedSub.id)
               const subInvs = invoices.filter((i) => i.org_id === selectedSub.id)
@@ -1491,6 +1559,8 @@ export default function AdminSubcontractorDirectory() {
                 );
               })}
             </div>
+
+            <DirectDepositPayrollPanel filterOrgId={selectedSub.id} compact />
 
             <div className="p-4 rounded-xl bg-red-50/70 border border-red-200 space-y-2.5 print:hidden">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

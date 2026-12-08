@@ -1,5 +1,6 @@
 'use client'
 
+import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -235,7 +236,7 @@ export default function PublicJobBoardPage() {
 
       setSubmitting(false)
       if (error) {
-        setActionMessage(`Error saving bid: ${error.message}`)
+        triggerErrorPopup(`Error saving bid: ${error.message}`, "Bid Failed")
         return
       }
     } else {
@@ -248,24 +249,24 @@ export default function PublicJobBoardPage() {
 
       setSubmitting(false)
       if (error) {
-        setActionMessage(`Error sending message: ${error.message}`)
+        triggerErrorPopup(`Error sending message: ${error.message}`, "Message Failed")
         return
       }
     }
 
-    setActionMessage(
-      activeDrawer.tab === 'bid'
-        ? `✓ Bid of $${Number(bidAmount).toLocaleString()} submitted to K.S. Trenchco!`
-        : '✓ Question sent directly to Kyle, Kathy, and Will!'
-    )
-    setTimeout(() => {
-      setActiveDrawer(null)
-      setBidAmount('')
-      setProposedStart('')
-      setEstimatedDays('')
-      setNoteText('')
-      setActionMessage(null)
-    }, 1600)
+    const wasBid = activeDrawer.tab === 'bid'
+    const formattedAmount = Number(bidAmount).toLocaleString()
+    setActiveDrawer(null)
+    setBidAmount('')
+    setProposedStart('')
+    setEstimatedDays('')
+    setNoteText('')
+    setActionMessage(null)
+    if (wasBid) {
+      triggerSuccessPopup(`Bid of ${formattedAmount} submitted to K.S. Trenchco!`, "Bid Submitted")
+    } else {
+      triggerSuccessPopup("Question sent directly to Kyle, Kathy, and Will!", "RFI Sent")
+    }
   }
 
   const filteredJobs = jobs.filter((j) => {
@@ -643,12 +644,6 @@ export default function PublicJobBoardPage() {
                   <span>Ask Pre-Bid RFI</span>
                 </button>
               </div>
-
-              {actionMessage && (
-                <div className="p-3.5 rounded-xl text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-950">
-                  {actionMessage}
-                </div>
-              )}
 
               {activeDrawer.tab === 'bid' && !canPlaceBid ? (
                 <div className="rounded-xl bg-red-50 border border-red-200 p-4 space-y-3">

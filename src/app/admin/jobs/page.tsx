@@ -482,7 +482,14 @@ export default function AdminJobsPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push('/admin/in-house')}
+              className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <span>In-House Team</span>
+            </button>
             <button
               onClick={() => router.push('/admin/subcontractors')}
               className={styles.secondaryBtn}
@@ -516,13 +523,6 @@ export default function AdminJobsPage() {
             >
               Dismiss
             </button>
-          </div>
-        )}
-
-        {feedback && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{feedback}</span>
           </div>
         )}
 
