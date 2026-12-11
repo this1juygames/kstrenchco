@@ -1,5 +1,7 @@
 'use client'
 
+import AdminCommandHeader from '@/components/admin/AdminCommandHeader'
+import VerifiedReadyDirectoryCard from '@/components/admin/VerifiedReadyDirectoryCard'
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import DirectDepositPayrollPanel from "@/components/admin/DirectDepositPayrollPanel";
 import { useEffect, useState } from 'react'
@@ -8,6 +10,7 @@ import { createClient } from '@/lib/supabase/client'
 import MultiSelectDropdown from '@/components/ui/MultiSelectDropdown'
 import StateSelectDropdown from '@/components/ui/StateSelectDropdown'
 import NdaDocumentModal from '@/components/compliance/NdaDocumentModal'
+import FilePreviewModal from '@/components/ui/FilePreviewModal'
 import {
   DigitalNdaRecord,
   isDigitalNdaPath,
@@ -81,6 +84,7 @@ const SPECIALTY_LIST = [
   'Vacuum Potholing & Hydro-Excavation',
   'Hauling & Dump Services',
   'Rock Trenching & Sawing',
+  'Flagging / Traffic Control',
 ]
 
 const EQUIPMENT_LIST = [
@@ -182,6 +186,11 @@ export default function AdminSubcontractorDirectory() {
   const [emailDraft, setEmailDraft] = useState('')
   const [assignJobId, setAssignJobId] = useState('')
   const [viewingNdaRecord, setViewingNdaRecord] = useState<DigitalNdaRecord | null>(null)
+  const [previewDocModal, setPreviewDocModal] = useState<{
+    url: string
+    title: string
+    filePath: string
+  } | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const notifyStatus = (msg: string | null) => {
     notifyStatus(msg)
@@ -427,9 +436,13 @@ export default function AdminSubcontractorDirectory() {
       .from('compliance-files')
       .createSignedUrl(filePath, 300)
     if (data?.signedUrl) {
-      window.open(data.signedUrl, '_blank')
+      setPreviewDocModal({
+        url: data.signedUrl,
+        title: filePath.split('/').pop() || 'Compliance Document',
+        filePath,
+      })
     } else {
-      alert('Unable to open file preview. Verify the file exists in storage.')
+      triggerErrorPopup('Unable to open file preview. Verify the file exists in storage.', 'Preview Unavailable')
     }
   }
 
@@ -717,53 +730,13 @@ export default function AdminSubcontractorDirectory() {
 
   return (
     <div className={styles.pageWrapper}>
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-600 rounded-lg text-white">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="font-bold text-slate-900 text-sm sm:text-base">
-                K.S. Trencho Admin • One-Stop Command Center
-              </h1>
-              <p className="text-[11px] text-slate-500">
-                Kyle, Kathy & Will • Subcontractors, Jobs, Bids, Invoices & Print
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => router.push('/admin/in-house')} className={styles.secondaryBtn}>
-              <Users className="w-4 h-4 text-blue-600" />
-              <span>In-House Team</span>
-            </button>
-            <button onClick={() => router.push('/admin/compliance')} className={styles.yellowBtn}>
-              <FileText className="w-4 h-4 text-slate-950" />
-              <span>Compliance &amp; NDA Queue</span>
-              {docs.filter((d) => d.status === 'Pending').length > 0 && (
-                <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-slate-950 text-amber-300 text-[10px] font-extrabold">
-                  {docs.filter((d) => d.status === 'Pending').length}
-                </span>
-              )}
-            </button>
-            <button onClick={() => router.push('/jobs')} className={styles.secondaryBtn}>
-              <Briefcase className="w-4 h-4 text-blue-600" />
-              <span className="hidden sm:inline">Public Board</span>
-            </button>
-            <button onClick={() => setShowPostModal(true)} className={styles.primaryBtn}>
-              <PlusCircle className="w-4 h-4 text-amber-300" />
-              <span>Post New Job</span>
-            </button>
-            <button onClick={handleSignOut} className={styles.secondaryBtn}>
-              <LogOut className="w-3.5 h-3.5 text-slate-500" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </div>
-      </header>
+      <AdminCommandHeader
+        title="Subcontractor Directory & Compliance Verification"
+        subtitle="Verify compliance docs into the Verified & Ready to Work roster"
+      />
 
       <main className={styles.container}>
+        <VerifiedReadyDirectoryCard />
         <section className={styles.kpiGrid}>
           <div className={styles.kpiCard}>
             <span className="text-[11px] font-bold uppercase text-slate-500">
@@ -1788,7 +1761,15 @@ export default function AdminSubcontractorDirectory() {
           </div>
         </div>
       )}
-          <NdaDocumentModal
+          <FilePreviewModal
+        open={previewDocModal !== null}
+        url={previewDocModal?.url || null}
+        title={previewDocModal?.title || 'Document Preview'}
+        filePath={previewDocModal?.filePath || null}
+        onClose={() => setPreviewDocModal(null)}
+      />
+
+      <NdaDocumentModal
         open={viewingNdaRecord !== null}
         mode="view"
         companyName={viewingNdaRecord?.companyName || selectedSub?.name || ''}

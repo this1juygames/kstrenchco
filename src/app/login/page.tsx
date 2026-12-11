@@ -172,12 +172,22 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-400">
-          Have an invite?{" "}
-          <Link href="/invite" className="text-amber-400 hover:underline font-medium">
-            Create your account
-          </Link>
-        </p>
+        <div className="mt-6 pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+          <span>
+            Have an invite?{" "}
+            <Link href="/invite" className="text-amber-400 hover:underline font-medium">
+              Create your account
+            </Link>
+          </span>
+          <a
+            href={process.env.NEXT_PUBLIC_MAIN_WEBSITE_URL || "https://kstrenchco.com"}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-slate-300 hover:text-amber-400 underline font-medium"
+          >
+            K.S. Trenchco Main Website ↗
+          </a>
+        </div>
       </div>
     </main>
   );

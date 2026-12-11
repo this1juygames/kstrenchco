@@ -89,11 +89,7 @@ export default function DirectDepositPayrollPanel({
         .eq('id', user.id)
         .maybeSingle(),
       user.email
-        ? supabase
-            .from('payroll_authorized_emails')
-            .select('email')
-            .ilike('email', user.email)
-            .maybeSingle()
+        ? supabase.rpc('is_payroll_authorized').then(({ data }) => ({ data: data ? { email: 'authorized' } : null }))
         : Promise.resolve({ data: null }),
     ])
 

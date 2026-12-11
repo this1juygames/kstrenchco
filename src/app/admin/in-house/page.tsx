@@ -1,5 +1,8 @@
 'use client'
 
+import AdminCommandHeader from '@/components/admin/AdminCommandHeader'
+import QuickCrewJobSwitcher from '@/components/admin/QuickCrewJobSwitcher'
+import KathyMasterControlPanel from '@/components/admin/KathyMasterControlPanel'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -112,9 +115,7 @@ export default function AdminInHouseTeamPage() {
   const [selectedJobId, setSelectedJobId] = useState('')
   const [assignProfileId, setAssignProfileId] = useState('')
   const [assignCrewRole, setAssignCrewRole] = useState('Lead Foreman')
-  const [assignShiftDate, setAssignShiftDate] = useState(
-    () => new Date().toISOString().split('T')[0]
-  )
+  const [assignShiftDate, setAssignShiftDate] = useState('')
   const [assignNotes, setAssignNotes] = useState('')
   const [savingAssignment, setSavingAssignment] = useState(false)
 
@@ -136,11 +137,7 @@ export default function AdminInHouseTeamPage() {
         .eq('id', user.id)
         .maybeSingle(),
       user.email
-        ? supabase
-            .from('payroll_authorized_emails')
-            .select('email')
-            .ilike('email', user.email)
-            .maybeSingle()
+        ? supabase.rpc('is_payroll_authorized').then(({ data }) => ({ data: data ? { email: 'authorized' } : null }))
         : Promise.resolve({ data: null }),
     ])
 
@@ -196,6 +193,7 @@ export default function AdminInHouseTeamPage() {
   }
 
   useEffect(() => {
+    setAssignShiftDate(new Date().toISOString().split('T')[0])
     loadData()
   }, [])
 
@@ -347,52 +345,14 @@ export default function AdminInHouseTeamPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-600 rounded-lg text-white">
-              <HardHat className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="font-bold text-slate-900 text-sm sm:text-base">
-                K.S. Trenchco Admin • In-House Team &amp; Dynamic Crews
-              </h1>
-              <p className="text-[11px] text-slate-500">
-                Individual Employee Profiles, Floating Job Crews{canViewPayroll ? ' & Kathy/Kyle Payroll Vault' : ''}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin/subcontractors')}
-              className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Subcontractors</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push('/admin/jobs')}
-              className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Briefcase className="w-3.5 h-3.5 text-blue-600" />
-              <span>Jobs &amp; Reports</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="min-h-[40px] px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
-            >
-              <UserPlus className="w-4 h-4 text-amber-300" />
-              <span>Add In-House Member</span>
-            </button>
-          </div>
-        </div>
-      </header>
+      <AdminCommandHeader
+        title="In-House Crews, Job Switching & Payroll Vault"
+        subtitle="Switch crews across active jobs • Kathy Master Control & Kathy/Kyle Payroll"
+      />
 
       <main className="max-w-6xl mx-auto px-4 pt-5 space-y-5">
+        <QuickCrewJobSwitcher />
+        <KathyMasterControlPanel />
         {/* TOP MODE TABS */}
         <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs">
           <button

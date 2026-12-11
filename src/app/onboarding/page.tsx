@@ -61,6 +61,7 @@ const SPECIALTY_OPTIONS = [
   'Vacuum Potholing & Hydro-Excavation',
   'Hauling & Dump Services',
   'Rock Trenching & Sawing',
+  'Flagging / Traffic Control',
 ].map((s) => ({ value: s, label: s }))
 
 const EQUIPMENT_OPTIONS = [

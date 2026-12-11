@@ -87,6 +87,7 @@ const TRADE_FILTERS = [
   'Vacuum Potholing & Hydro-Excavation',
   'Hauling & Dump Services',
   'Rock Trenching & Sawing',
+  'Flagging / Traffic Control',
 ]
 
 interface JobListing {

@@ -1,5 +1,7 @@
 'use client'
 
+import AdminCommandHeader from '@/components/admin/AdminCommandHeader'
+import { OUT_OF_TOWN_WAIVER_TEXT, resolve811Link } from '@/lib/legal/out-of-town-waiver'
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -58,6 +60,7 @@ const SPECIALTY_LIST = [
   'Vacuum Potholing & Hydro-Excavation',
   'Hauling & Dump Services',
   'Rock Trenching & Sawing',
+  'Flagging / Traffic Control',
 ]
 
 const EQUIPMENT_LIST = [
@@ -93,6 +96,8 @@ interface JobRecord {
   estimated_budget: number
   status: string
   assigned_org_id: string | null
+  ticket_811_number?: string | null
+  ticket_811_url?: string | null
 }
 
 interface CrewOrSubOrg {
@@ -138,6 +143,18 @@ export default function AdminJobsPage() {
   const [messages, setMessages] = useState<MessageRecord[]>([])
   const [dailyReports, setDailyReports] = useState<DailyReportRecord[]>([])
   const [damageReports, setDamageReports] = useState<DamageReportRecord[]>([])
+  const [jobWaivers, setJobWaivers] = useState<
+    {
+      id: string
+      job_id: string
+      org_id: string
+      status: 'Pending' | 'Signed'
+      signer_name: string | null
+      signed_at: string | null
+      sent_at: string
+    }[]
+  >([])
+  const [sendingWaiverJobId, setSendingWaiverJobId] = useState<string | null>(null)
   const [jobPhotoMap, setJobPhotoMap] = useState<Record<string, { url: string; label: string }[]>>({})
   const [expandedPhotoJobs, setExpandedPhotoJobs] = useState<Record<string, boolean>>({})
 
@@ -147,7 +164,7 @@ export default function AdminJobsPage() {
   const [assignModalJob, setAssignModalJob] = useState<JobRecord | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const notifyFeedback = (msg: string | null) => {
-    notifyFeedback(msg)
+    setFeedback(msg)
     if (!msg) return
     const clean = msg.replace(/^[✓⚠️]\s*/, "")
     if (msg.startsWith("⚠️") || msg.toLowerCase().includes("error")) {
@@ -177,6 +194,8 @@ export default function AdminJobsPage() {
   const [jobTitle, setJobTitle] = useState('')
   const [contractName, setContractName] = useState('Comporium')
   const [jobNumber, setJobNumber] = useState('')
+  const [ticket811Number, setTicket811Number] = useState('')
+  const [ticket811Url, setTicket811Url] = useState('')
   const [exchange, setExchange] = useState('')
   const [warehouseNumber, setWarehouseNumber] = useState('')
   const [streetAddress, setStreetAddress] = useState('')
@@ -198,7 +217,7 @@ export default function AdminJobsPage() {
   const supabase = createClient()
 
   const loadJobsData = useCallback(async () => {
-    const [jobsRes, orgsRes, bidsRes, msgsRes, dailyRes, damageRes] = await Promise.all([
+    const [jobsRes, orgsRes, bidsRes, msgsRes, dailyRes, damageRes, waiversRes] = await Promise.all([
       supabase.from('jobs').select('*').order('created_at', { ascending: false }),
       supabase
         .from('organizations')
@@ -208,10 +227,12 @@ export default function AdminJobsPage() {
       supabase.from('job_messages').select('*').order('created_at', { ascending: false }),
       supabase.from('daily_reports').select('*').order('created_at', { ascending: false }),
       supabase.from('damage_reports').select('*').order('created_at', { ascending: false }),
+      supabase.from('job_waivers').select('*').order('sent_at', { ascending: false }),
     ])
 
     if (jobsRes.data) setJobs(jobsRes.data as JobRecord[])
     if (orgsRes.data) setOrgs(orgsRes.data as CrewOrSubOrg[])
+    if (waiversRes.data) setJobWaivers(waiversRes.data as typeof jobWaivers)
     if (bidsRes.data) setBids(bidsRes.data as BidRecord[])
     if (msgsRes.data) setMessages(msgsRes.data as MessageRecord[])
     if (dailyRes.data) setDailyReports(dailyRes.data as DailyReportRecord[])
@@ -311,13 +332,21 @@ export default function AdminJobsPage() {
       ? `${streetAddress}, ${jobCity}, ${jobState}`
       : `${jobCity}, ${jobState}`
 
+    const cleanJobNum = jobNumber.trim()
+    if (!cleanJobNum) {
+      triggerErrorPopup('Please enter a Job Number before posting this job.', 'Job Number Required')
+      return
+    }
+
     const { error } = await supabase.from('jobs').insert({
-      title: jobTitle,
+      title: jobTitle.trim() ? jobTitle.trim() : `Job #${cleanJobNum}`,
       description: jobDesc,
       site_address: formattedLoc,
       trade_category: jobSpecialties[0] || 'Directional Boring / HDD',
       contract_name: contractName.trim() || null,
-      job_number: jobNumber.trim() || null,
+      job_number: cleanJobNum,
+      ticket_811_number: ticket811Number.trim() || null,
+      ticket_811_url: ticket811Url.trim() || null,
       exchange: exchange.trim() || null,
       warehouse_number: warehouseNumber.trim() || null,
       street_address: streetAddress.trim() || null,
@@ -382,6 +411,45 @@ export default function AdminJobsPage() {
         .eq('id', bid.job_id),
     ])
     notifyFeedback('✓ Bid awarded, competing bids closed, and subcontractor assigned to job.')
+    await loadJobsData()
+  }
+
+  const handleSendOutOfTownWaiver = async (job: JobRecord) => {
+    if (!job.assigned_org_id) {
+      triggerErrorPopup(
+        'Assign a subcontractor to this job first before sending the Out-of-Town Per Diem Waiver.',
+        'Subcontractor Required'
+      )
+      return
+    }
+    setSendingWaiverJobId(job.id)
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    const { error } = await supabase.from('job_waivers').upsert(
+      {
+        job_id: job.id,
+        org_id: job.assigned_org_id,
+        waiver_type: 'Out_Of_Town_Per_Diem',
+        status: 'Pending',
+        waiver_text: OUT_OF_TOWN_WAIVER_TEXT,
+        sent_by: user?.id || null,
+        sent_at: new Date().toISOString(),
+      },
+      { onConflict: 'job_id,org_id,waiver_type' }
+    )
+    setSendingWaiverJobId(null)
+
+    if (error) {
+      triggerErrorPopup(`Could not send waiver: ${error.message}`, 'Waiver Error')
+      return
+    }
+
+    triggerSuccessPopup(
+      'Out-of-Town Per Diem & Travel Waiver pushed to the subcontractor’s job portal.',
+      'Waiver Sent'
+    )
     await loadJobsData()
   }
 
@@ -466,48 +534,16 @@ export default function AdminJobsPage() {
 
   return (
     <div className={styles.pageWrapper}>
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-600 rounded-lg text-white">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="font-bold text-slate-900 text-sm sm:text-base">
-                K.S. Trenchco Admin • Jobs, Reports &amp; Dispatch
-              </h1>
-              <p className="text-[11px] text-slate-500">
-                Kyle, Kathy &amp; Will • Live Field Reports, Bids &amp; Job Photo Galleries
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin/in-house')}
-              className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
-            >
-              <span>In-House Team</span>
-            </button>
-            <button
-              onClick={() => router.push('/admin/subcontractors')}
-              className={styles.secondaryBtn}
-            >
-              <Users className="w-4 h-4 text-blue-600" />
-              <span className="hidden sm:inline">Subcontractor Directory</span>
-            </button>
-            <button onClick={() => setShowPostModal(true)} className={styles.primaryBtn}>
-              <PlusCircle className="w-4 h-4 text-amber-300" />
-              <span>Post New Job</span>
-            </button>
-            <button onClick={handleSignOut} className={styles.secondaryBtn}>
-              <LogOut className="w-3.5 h-3.5 text-slate-500" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </div>
-      </header>
+      <AdminCommandHeader
+        title="Jobs, 811 Tickets, Waivers & Dispatch"
+        subtitle="Post jobs by Job Number, save 811 tickets, send per-job waivers & review field reports"
+        rightActions={
+          <button onClick={() => setShowPostModal(true)} className={styles.primaryBtn}>
+            <PlusCircle className="w-4 h-4 text-amber-300" />
+            <span>Post New Job</span>
+          </button>
+        }
+      />
 
       <main className={styles.container}>
         {realtimeAlert && (
@@ -599,14 +635,93 @@ export default function AdminJobsPage() {
                   </span>
                 </div>
 
-                <div>
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                    {job.title}
-                  </h2>
-                  {job.description && (
-                    <p className="text-xs sm:text-sm text-slate-600 mt-1">{job.description}</p>
-                  )}
-                </div>
+                {(() => {
+                  const ticketInfo = resolve811Link(job.ticket_811_url, job.job_state)
+                  const activeWaiver = job.assigned_org_id
+                    ? jobWaivers.find(
+                        (w) => w.job_id === job.id && w.org_id === job.assigned_org_id
+                      )
+                    : undefined
+
+                  return (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                            {job.job_number ? `Job #${job.job_number}` : job.title}
+                          </h2>
+                          {job.title &&
+                            job.job_number &&
+                            job.title !== `Job #${job.job_number}` && (
+                              <p className="text-xs font-bold text-slate-700 mt-0.5">{job.title}</p>
+                            )}
+                          {job.description && (
+                            <p className="text-xs sm:text-sm text-slate-600 mt-1">{job.description}</p>
+                          )}
+                        </div>
+
+                        {/* Saved 811 Ticket Badge & Quick Link */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {job.ticket_811_number && (
+                            <span className="px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-xs font-extrabold">
+                              811 Ticket #{job.ticket_811_number}
+                            </span>
+                          )}
+                          <a
+                            href={ticketInfo.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+                          >
+                            <span>{ticketInfo.label} ↗</span>
+                          </a>
+                        </div>
+                      </div>
+
+                      {/* Per-Job Out-of-Town Per Diem Waiver Bar (When Subcontractor Assigned) */}
+                      {job.assigned_org_id && assignedOrg?.company_type !== 'In_House' && (
+                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs">
+                            <span className="font-extrabold text-slate-800 block">
+                              Out-of-Town Per Diem &amp; Travel Waiver
+                            </span>
+                            {activeWaiver?.status === 'Signed' ? (
+                              <span className="text-emerald-700 font-bold">
+                                ✓ Signed by {activeWaiver.signer_name || 'Subcontractor'} on{' '}
+                                {activeWaiver.signed_at
+                                  ? new Date(activeWaiver.signed_at).toLocaleDateString()
+                                  : 'file'}
+                              </span>
+                            ) : activeWaiver?.status === 'Pending' ? (
+                              <span className="text-amber-700 font-bold">
+                                Sent to subcontractor portal • Awaiting signature
+                              </span>
+                            ) : (
+                              <span className="text-slate-500">
+                                Required for out-of-town jobs (subcontractor covers per diem &amp; lodging)
+                              </span>
+                            )}
+                          </div>
+
+                          {activeWaiver?.status !== 'Signed' && (
+                            <button
+                              type="button"
+                              disabled={sendingWaiverJobId === job.id}
+                              onClick={() => handleSendOutOfTownWaiver(job)}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition"
+                            >
+                              {sendingWaiverJobId === job.id
+                                ? 'Sending...'
+                                : activeWaiver
+                                ? 'Resend Waiver to Portal'
+                                : 'Send Out-of-Town Waiver'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })()}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                   <div>
@@ -847,8 +962,8 @@ export default function AdminJobsPage() {
 
       {/* Post New Job Modal with Auto-Fill Header Metadata */}
       {showPostModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+          <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="text-base font-extrabold text-slate-900">
                 Post Official K.S. Trenchco Job
@@ -862,21 +977,78 @@ export default function AdminJobsPage() {
             </div>
 
             <form onSubmit={handleCreateJob} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Project Title
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={jobTitle}
-                  onChange={(e) => setJobTitle(e.target.value)}
-                  placeholder="e.g. 6,000 LF Fiber Bore & Handholes"
-                  className={styles.textInput}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-900 mb-1">
+                    Job Number (Primary ID) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={jobNumber}
+                    onChange={(e) => setJobNumber(e.target.value)}
+                    placeholder="e.g. KST-105"
+                    className={styles.textInput}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Scope Summary (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                    placeholder="e.g. 6,000 LF Fiber Bore & Handholes"
+                    className={styles.textInput}
+                  />
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {/* Saved 811 Ticket Number & Link */}
+              <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-amber-950">
+                    811 Locate Ticket &amp; Quick Link
+                  </span>
+                  <a
+                    href={resolve811Link(null, jobState).href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-extrabold text-blue-700 hover:underline"
+                  >
+                    Open {resolve811Link(null, jobState).portalName} ↗
+                  </a>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      811 Ticket Number
+                    </label>
+                    <input
+                      type="text"
+                      value={ticket811Number}
+                      onChange={(e) => setTicket811Number(e.target.value)}
+                      placeholder="e.g. 2612070412"
+                      className={styles.textInput}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      811 Ticket Direct URL
+                    </label>
+                    <input
+                      type="url"
+                      value={ticket811Url}
+                      onChange={(e) => setTicket811Url(e.target.value)}
+                      placeholder="https://exactix.sc811.com/..."
+                      className={styles.textInput}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Contract</label>
                   <input
@@ -884,16 +1056,6 @@ export default function AdminJobsPage() {
                     value={contractName}
                     onChange={(e) => setContractName(e.target.value)}
                     placeholder="Comporium"
-                    className={styles.textInput}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Job #</label>
-                  <input
-                    type="text"
-                    value={jobNumber}
-                    onChange={(e) => setJobNumber(e.target.value)}
-                    placeholder="KST-105"
                     className={styles.textInput}
                   />
                 </div>

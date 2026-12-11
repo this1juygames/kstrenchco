@@ -14,6 +14,7 @@ import {
 import DailyUnitReportForm from '@/components/reports/DailyUnitReportForm'
 import DamageReportForm from '@/components/reports/DamageReportForm'
 import ReportPdfModal from '@/components/reports/ReportPdfModal'
+import { OUT_OF_TOWN_WAIVER_TEXT, resolve811Link } from '@/lib/legal/out-of-town-waiver'
 import {
   ArrowLeft,
   MapPin,
@@ -79,6 +80,20 @@ function ActiveJobWorkspaceContent() {
   const [jobGallery, setJobGallery] = useState<GalleryItem[]>([])
   const [loading, setLoading] = useState(true)
 
+  // Out-of-Town Per Diem Waiver State
+  const [jobWaiver, setJobWaiver] = useState<{
+    id: string
+    status: 'Pending' | 'Signed'
+    waiver_text: string
+    signer_name: string | null
+    signer_title: string | null
+    signed_at: string | null
+  } | null>(null)
+  const [waiverModalOpen, setWaiverModalOpen] = useState(false)
+  const [waiverSignerName, setWaiverSignerName] = useState('')
+  const [waiverSignerTitle, setWaiverSignerTitle] = useState('Owner / Authorized Representative')
+  const [signingWaiver, setSigningWaiver] = useState(false)
+
   // PDF Preview Modal State
   const [pdfDaily, setPdfDaily] = useState<DailyReportRecord | null>(null)
   const [pdfDamage, setPdfDamage] = useState<DamageReportRecord | null>(null)
@@ -140,7 +155,14 @@ function ActiveJobWorkspaceContent() {
 
     const typedJob = jobData as JobDetail
     const isAdmin = profile?.role === 'Admin' || profile?.role === 'Internal_Admin'
-    if (!isAdmin && typedJob.assigned_org_id !== currentOrgId) {
+    const { data: crewAssign } = await supabase
+      .from('job_crew_assignments')
+      .select('id')
+      .eq('job_id', jobId)
+      .eq('profile_id', user.id)
+      .maybeSingle()
+
+    if (!isAdmin && typedJob.assigned_org_id !== currentOrgId && !crewAssign) {
       router.push('/dashboard/jobs')
       return
     }
@@ -170,6 +192,17 @@ function ActiveJobWorkspaceContent() {
     setDailyReports(dReports)
     setDamageReports(dmgReports)
     if (msgRes.data) setMessages(msgRes.data as JobMessage[])
+
+    const targetWaiverOrg = typedJob.assigned_org_id || currentOrgId
+    if (targetWaiverOrg) {
+      const { data: waiverData } = await supabase
+        .from('job_waivers')
+        .select('*')
+        .eq('job_id', jobId)
+        .eq('org_id', targetWaiverOrg)
+        .maybeSingle()
+      setJobWaiver(waiverData || null)
+    }
 
     // Build Job-Isolated Visual Gallery across Daily, Damage, and General Site folders
     const folderOrg = typedJob.assigned_org_id || currentOrgId
@@ -215,6 +248,40 @@ function ActiveJobWorkspaceContent() {
   useEffect(() => {
     loadWorkspace()
   }, [loadWorkspace])
+
+  const handleSignJobWaiver = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!jobWaiver || !userId || !waiverSignerName.trim()) {
+      triggerErrorPopup('Please type your full legal name to sign the waiver.', 'Signature Required')
+      return
+    }
+
+    setSigningWaiver(true)
+    const { error } = await supabase
+      .from('job_waivers')
+      .update({
+        status: 'Signed',
+        signed_by: userId,
+        signer_name: waiverSignerName.trim(),
+        signer_title: waiverSignerTitle.trim() || 'Authorized Representative',
+        signed_at: new Date().toISOString(),
+      })
+      .eq('id', jobWaiver.id)
+
+    setSigningWaiver(false)
+
+    if (error) {
+      triggerErrorPopup(`Could not save waiver signature: ${error.message}`, 'Signature Failed')
+      return
+    }
+
+    setWaiverModalOpen(false)
+    triggerSuccessPopup(
+      'Out-of-Town Per Diem & Travel Waiver signed and filed on this job.',
+      'Waiver Signed'
+    )
+    await loadWorkspace()
+  }
 
   const handleSendRfi = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -371,7 +438,40 @@ function ActiveJobWorkspaceContent() {
             )}
           </div>
 
-          <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900">{job.title}</h1>
+          {(() => {
+            const ticketInfo = resolve811Link(job.ticket_811_url, job.job_state)
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900">
+                    {job.job_number ? `Job #${job.job_number}` : job.title}
+                  </h1>
+                  {job.title &&
+                    job.job_number &&
+                    job.title !== `Job #${job.job_number}` && (
+                      <p className="text-xs font-bold text-slate-600">{job.title}</p>
+                    )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {job.ticket_811_number && (
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-xs font-extrabold">
+                      811 #{job.ticket_811_number}
+                    </span>
+                  )}
+                  <a
+                    href={ticketInfo.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>{ticketInfo.label} ↗</span>
+                  </a>
+                </div>
+              </div>
+            )
+          })()}
           <a
             href={mapsHref}
             target="_blank"
@@ -387,6 +487,144 @@ function ActiveJobWorkspaceContent() {
             </span>
           </a>
         </section>
+
+        {/* Per-Job Out-of-Town Per Diem Waiver Banner */}
+        {jobWaiver && (
+          <section
+            className={`rounded-xl border p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 ${
+              jobWaiver.status === 'Signed'
+                ? 'bg-emerald-50 border-emerald-200'
+                : 'bg-amber-50 border-2 border-amber-400'
+            }`}
+          >
+            <div className="space-y-0.5">
+              <span
+                className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                  jobWaiver.status === 'Signed' ? 'text-emerald-800' : 'text-amber-900'
+                }`}
+              >
+                {jobWaiver.status === 'Signed'
+                  ? 'Out-of-Town Per Diem Waiver • Signed'
+                  : 'Action Required • Out-of-Town Per Diem & Travel Waiver'}
+              </span>
+              <p className="text-xs sm:text-sm font-bold text-slate-900">
+                {jobWaiver.status === 'Signed'
+                  ? `Signed by ${jobWaiver.signer_name} on ${
+                      jobWaiver.signed_at
+                        ? new Date(jobWaiver.signed_at).toLocaleDateString()
+                        : 'file'
+                    }`
+                  : 'K.S. Trenchco sent an Out-of-Town Per Diem & Travel Expense Waiver for this job.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setWaiverModalOpen(true)}
+              className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+                jobWaiver.status === 'Signed'
+                  ? 'bg-white border border-emerald-300 text-emerald-900 hover:bg-emerald-100'
+                  : 'bg-slate-900 hover:bg-slate-800 text-amber-300'
+              }`}
+            >
+              {jobWaiver.status === 'Signed' ? 'View Signed Waiver' : 'Review & Sign Waiver'}
+            </button>
+          </section>
+        )}
+
+        {/* Centered Out-of-Town Waiver Modal */}
+        {waiverModalOpen && jobWaiver && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setWaiverModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">
+                    {job.job_number ? `Job #${job.job_number}` : job.title}
+                  </span>
+                  <h3 className="text-base font-extrabold">
+                    Out-of-Town Per Diem &amp; Travel Waiver
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWaiverModalOpen(false)}
+                  className="min-h-[36px] px-2.5 rounded-lg bg-slate-800 hover:bg-red-600 text-xs font-bold text-white"
+                >
+                  Close ✕
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 whitespace-pre-line leading-relaxed max-h-60 overflow-y-auto">
+                  {jobWaiver.waiver_text || OUT_OF_TOWN_WAIVER_TEXT}
+                </div>
+
+                {jobWaiver.status === 'Signed' ? (
+                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                    <p className="font-extrabold">✓ Executed Digital Waiver</p>
+                    <p>
+                      Signed by: <strong>{jobWaiver.signer_name}</strong> ({jobWaiver.signer_title})
+                    </p>
+                    {jobWaiver.signed_at && (
+                      <p>Timestamp: {new Date(jobWaiver.signed_at).toLocaleString()}</p>
+                    )}
+                  </div>
+                ) : (
+                  <form onSubmit={handleSignJobWaiver} className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Authorized Signer Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={waiverSignerName}
+                        onChange={(e) => setWaiverSignerName(e.target.value)}
+                        placeholder="Type your full legal name"
+                        className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 px-3.5 text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Title / Role
+                      </label>
+                      <input
+                        type="text"
+                        value={waiverSignerTitle}
+                        onChange={(e) => setWaiverSignerTitle(e.target.value)}
+                        className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 px-3.5 text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setWaiverModalOpen(false)}
+                        className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={signingWaiver}
+                        className="min-h-[44px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-extrabold"
+                      >
+                        {signingWaiver ? 'Signing...' : 'I Agree & Sign Waiver'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* 3-Tab Mobile Field Switcher */}
         <nav className={reportStyles.tabBar}>

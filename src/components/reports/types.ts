@@ -3,6 +3,8 @@ export interface JobHeaderContext {
   title: string
   contract_name: string | null
   job_number: string | null
+  ticket_811_number?: string | null
+  ticket_811_url?: string | null
   exchange: string | null
   warehouse_number: string | null
   street_address: string | null
