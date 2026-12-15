@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Dancing_Script } from "next/font/google";
 import "./globals.css";
 import { FeedbackPopupProvider } from "@/components/ui/FeedbackPopupProvider";
+import { getPackedSettings } from "http2";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -34,5 +35,4 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <FeedbackPopupProvider>{children}</FeedbackPopupProvider>
       </body>
     </html>
-  );
-}
+  ):
