@@ -9,14 +9,20 @@ import {
   XCircle,
   LogOut,
   RefreshCw,
+  FileCheck2,
   Briefcase,
   ExternalLink,
+  ArrowRight,
+  CheckCircle2,
 } from 'lucide-react'
 
 interface ApplicationStatusCardProps {
   status: 'pending' | 'contacted' | 'denied'
   applicantName: string | null
   userEmail: string | null
+  requiresCompliance?: boolean
+  hasOrg?: boolean
+  missingDocs?: string[]
   onCheckStatus: () => void
   onSignOut: () => void
 }
@@ -25,11 +31,16 @@ export default function ApplicationStatusCard({
   status,
   applicantName,
   userEmail,
+  requiresCompliance = false,
+  hasOrg = false,
+  missingDocs = [],
   onCheckStatus,
   onSignOut,
 }: ApplicationStatusCardProps) {
   const isDenied = status === 'denied'
   const isContacted = status === 'contacted'
+  const needsDocsStep = !isDenied && requiresCompliance && (!hasOrg || missingDocs.length > 0)
+  const onboardingHref = hasOrg ? '/onboarding?step=compliance' : '/onboarding'
 
   const [clickedId, setClickedId] = useState<string | null>(null)
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -51,7 +62,6 @@ export default function ApplicationStatusCard({
   return (
     <main className={styles.page}>
       <div className={styles.card}>
-        {/* Top: Same Centered Brand Stack as /login & /invite */}
         <div className={styles.topSection}>
           <div className={styles.brandStack}>
             <div className={styles.brandIconBox}>
@@ -70,6 +80,8 @@ export default function ApplicationStatusCard({
           >
             {isDenied ? (
               <XCircle className="w-6 h-6" />
+            ) : needsDocsStep ? (
+              <FileCheck2 className="w-6 h-6" />
             ) : (
               <Clock className="w-6 h-6" />
             )}
@@ -78,6 +90,8 @@ export default function ApplicationStatusCard({
           <h1 className={styles.heading}>
             {isDenied
               ? 'Application Not Approved'
+              : needsDocsStep
+              ? 'Complete Compliance Documents'
               : isContacted
               ? 'Application In Progress'
               : 'Application Under Review'}
@@ -88,23 +102,59 @@ export default function ApplicationStatusCard({
           </p>
         </div>
 
-        {/* Middle: Status Message & Actions */}
         <div className={styles.middleSection}>
+          {!isDenied && requiresCompliance && !needsDocsStep && (
+            <div className="mb-3 flex justify-center">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                4/4 Compliance Docs Submitted
+              </span>
+            </div>
+          )}
+
           <div
             className={`rounded-xl border p-4 text-sm text-center leading-relaxed ${
               isDenied
                 ? 'bg-red-50 border-red-200 text-red-900'
+                : needsDocsStep
+                ? 'bg-[#F2F6FA] border-[#fffb00] text-[#1E3A5F]'
                 : 'bg-[#F2F6FA] border-[#D6E2EE] text-[#1E3A5F]'
             }`}
           >
             {isDenied
               ? 'Your application was not approved for portal access. Contact the K.S. Trenchco office if you believe this is a mistake.'
+              : needsDocsStep
+              ? !hasOrg
+                ? 'Finish your quick qualification profile and upload your W-9, COI, Trade License, and signed NDA so our office can review your application.'
+                : `Before our office completes your review, please upload or sign: ${missingDocs.join(', ')}.`
               : isContacted
               ? 'Our office has reached out regarding your application. Once approved, your portal access will open automatically.'
+              : requiresCompliance
+              ? 'Thanks for applying! Your profile and all 4 compliance documents (W-9, COI, Trade License, and signed NDA) have been received. Our office is reviewing your submission now.'
               : 'Thanks for applying! Our office is reviewing your account. You will get access to jobs, reports, and direct deposit once approved.'}
           </div>
 
           <div className="mt-5 space-y-2.5">
+            {needsDocsStep && (
+              <Link
+                href={onboardingHref}
+                onClick={() => flashClick('onboarding')}
+                className={`${styles.submitBtnBase} ${
+                  clickedId === 'onboarding'
+                    ? styles.flashSolid
+                    : styles.submitBtnIdle
+                }`}
+              >
+                <FileCheck2 className="w-4 h-4" />
+                <span>
+                  {hasOrg
+                    ? 'Upload Compliance Documents'
+                    : 'Complete Profile & Upload Docs'}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            )}
+
             {!isDenied && (
               <button
                 type="button"
@@ -112,15 +162,38 @@ export default function ApplicationStatusCard({
                   flashClick('check')
                   onCheckStatus()
                 }}
-                className={`${styles.submitBtnBase} ${
-                  clickedId === 'check'
-                    ? styles.flashSolid
-                    : styles.submitBtnIdle
-                }`}
+                className={
+                  needsDocsStep
+                    ? `${styles.secondaryLinkBase} ${
+                        clickedId === 'check'
+                          ? styles.flashSoft
+                          : styles.secondaryLinkIdle
+                      }`
+                    : `${styles.submitBtnBase} ${
+                        clickedId === 'check'
+                          ? styles.flashSolid
+                          : styles.submitBtnIdle
+                      }`
+                }
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Check Status</span>
               </button>
+            )}
+
+            {!isDenied && requiresCompliance && !needsDocsStep && (
+              <Link
+                href="/onboarding?step=compliance"
+                onClick={() => flashClick('view-docs')}
+                className={`${styles.secondaryLinkBase} ${
+                  clickedId === 'view-docs'
+                    ? styles.flashSoft
+                    : styles.secondaryLinkIdle
+                }`}
+              >
+                <FileCheck2 className="w-4 h-4" />
+                <span>View Submitted Compliance Docs</span>
+              </Link>
             )}
 
             <button
@@ -141,7 +214,6 @@ export default function ApplicationStatusCard({
           </div>
         </div>
 
-        {/* Bottom: Matching Footer Links */}
         <div className={styles.bottomSection}>
           <div className={styles.footerLinks}>
             <Link

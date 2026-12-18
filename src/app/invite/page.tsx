@@ -14,6 +14,7 @@ import {
   User,
   Phone,
   Building2,
+  FileCheck2,
   ArrowRight,
   Briefcase,
   ExternalLink,
@@ -97,7 +98,8 @@ function InviteForm() {
       ? dayRateTrack
       : "Subcontractor";
   const requiresCompliance = employmentType === "Subcontractor";
-  const resolvedRole = employmentType === "In_House" ? "Field_Crew" : "Sub_Owner";
+  const resolvedRole =
+    employmentType === "In_House" ? "Field_Crew" : "Sub_Owner";
 
   async function handleSignUp(e: React.FormEvent) {
     e.preventDefault();
@@ -156,7 +158,7 @@ function InviteForm() {
       }
 
       setLoading(false);
-      if (isCompanySub) {
+      if (requiresCompliance) {
         router.push("/onboarding");
       } else {
         router.push("/dashboard");
@@ -186,7 +188,9 @@ function InviteForm() {
           </h1>
           <p className={styles.subheading}>
             {success
-              ? "Check your email to confirm your address."
+              ? requiresCompliance
+                ? "Verify your email to finish your profile and upload compliance docs."
+                : "Check your email to confirm your address."
               : "Select your role to submit your application."}
           </p>
         </div>
@@ -204,10 +208,21 @@ function InviteForm() {
               <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
               <div className="space-y-1.5 text-sm text-emerald-900">
                 <p className="font-bold">You&apos;re almost set!</p>
-                <p className="text-xs leading-relaxed text-emerald-800">
-                  Open the confirmation email we sent and tap the link to verify
-                  your address. Our office will review and approve your account.
-                </p>
+                {requiresCompliance ? (
+                  <p className="text-xs leading-relaxed text-emerald-800">
+                    Open the confirmation email we sent and tap the link. You
+                    will be taken straight to finish your qualification profile
+                    and upload your <strong>W-9</strong>, <strong>COI</strong>,{" "}
+                    <strong>Trade License</strong>, and signed{" "}
+                    <strong>NDA</strong>.
+                  </p>
+                ) : (
+                  <p className="text-xs leading-relaxed text-emerald-800">
+                    Open the confirmation email we sent and tap the link to
+                    verify your address. Our office will review and approve your
+                    account.
+                  </p>
+                )}
               </div>
               <Link
                 href="/login"
@@ -344,6 +359,24 @@ function InviteForm() {
                 </div>
               )}
 
+              {requiresCompliance && (
+                <div className="rounded-xl bg-[#F2F6FA] border border-[#fffb00] p-3.5 shadow-[0_4px_14px_rgba(30,58,95,0.06)] flex items-start gap-2.5 text-left">
+                  <FileCheck2 className="w-4 h-4 text-[#1560BD] shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-[#1560BD]">
+                      Next Step: Compliance Documents
+                    </p>
+                    <p className="text-xs text-[#1E3A5F] leading-relaxed">
+                      Right after creating your account, you&apos;ll complete
+                      your quick profile and upload your <strong>W-9</strong>,{" "}
+                      <strong>COI</strong>, <strong>Trade License</strong>, and
+                      signed <strong>NDA</strong> to unlock office approval and
+                      bidding.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label htmlFor="invite-name" className={styles.label}>
                   Full Name
@@ -471,7 +504,11 @@ function InviteForm() {
                 }`}
               >
                 <span>
-                  {loading ? "Submitting Application..." : "Submit Application"}
+                  {loading
+                    ? "Submitting Application..."
+                    : requiresCompliance
+                    ? "Create Account & Continue"
+                    : "Submit Application"}
                 </span>
                 {!loading && <ArrowRight className="w-4 h-4" />}
               </button>

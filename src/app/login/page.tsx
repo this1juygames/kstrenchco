@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { getSubmittedComplianceSummary } from "@/lib/compliance/submission-status";
 import Link from "next/link";
 import { createBrowserClient } from "@supabase/ssr";
 import {
@@ -147,14 +148,37 @@ export default function LoginPage() {
     if (data.user) {
       const { data: profile } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role, org_id, requires_compliance, employment_type, application_status")
         .eq("id", data.user.id)
-        .single();
+        .maybeSingle();
 
       if (profile?.role === "Admin" || profile?.role === "Internal_Admin") {
         router.push("/admin");
       } else {
-        router.push("/dashboard");
+        const needsCompliance =
+          typeof profile?.requires_compliance === "boolean"
+            ? profile.requires_compliance
+            : profile?.employment_type === "Subcontractor";
+        const isOpenReview =
+          profile?.application_status !== "denied" &&
+          profile?.application_status !== "approved";
+
+        if (isOpenReview && needsCompliance) {
+          if (!profile?.org_id) {
+            router.push("/onboarding");
+          } else {
+            const { data: docs } = await supabase
+              .from("compliance_docs")
+              .select("doc_type, status")
+              .eq("org_id", profile.org_id);
+            const summary = getSubmittedComplianceSummary(docs || []);
+            router.push(
+              summary.allSubmitted ? "/dashboard" : "/onboarding?step=compliance"
+            );
+          }
+        } else {
+          router.push("/dashboard");
+        }
       }
       router.refresh();
     }

@@ -2,6 +2,7 @@
 
 import PortalMenuDropdown from '@/components/PortalMenuDropdown'
 import ApplicationStatusCard from '@/components/auth/ApplicationStatusCard'
+import { getSubmittedComplianceSummary } from '@/lib/compliance/submission-status'
 
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState } from 'react'
@@ -70,6 +71,8 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [applicationStatus, setApplicationStatus] = useState<'pending' | 'contacted' | 'approved' | 'denied'>('approved')
   const [applicantName, setApplicantName] = useState<string | null>(null)
+  const [requiresCompliance, setRequiresCompliance] = useState(false)
+  const [missingComplianceDocs, setMissingComplianceDocs] = useState<string[]>([])
 
   // Assigned Jobs & Invoices State
   const [myJobs, setMyJobs] = useState<AssignedJob[]>([])
@@ -97,7 +100,7 @@ export default function DashboardPage() {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('org_id, role, employment_type, full_name, application_status')
+      .select('org_id, role, employment_type, requires_compliance, full_name, application_status')
       .eq('id', user.id)
       .maybeSingle()
 
@@ -118,7 +121,28 @@ export default function DashboardPage() {
         : 'approved'
     setApplicationStatus(normalizedAppStatus)
 
+    const profileRequiresCompliance =
+      typeof profile?.requires_compliance === 'boolean'
+        ? profile.requires_compliance
+        : profile?.employment_type === 'Subcontractor'
+    setRequiresCompliance(profileRequiresCompliance)
+    setOrgId(profile?.org_id || null)
+
     if (normalizedAppStatus !== 'approved') {
+      if (normalizedAppStatus !== 'denied' && profileRequiresCompliance) {
+        if (profile?.org_id) {
+          const { data: pendingDocs } = await supabase
+            .from('compliance_docs')
+            .select('doc_type, status')
+            .eq('org_id', profile.org_id)
+          const summary = getSubmittedComplianceSummary(pendingDocs || [])
+          setMissingComplianceDocs(summary.missingKeys)
+        } else {
+          setMissingComplianceDocs(['W-9', 'COI', 'License', 'NDA'])
+        }
+      } else {
+        setMissingComplianceDocs([])
+      }
       setLoading(false)
       return
     }
@@ -277,6 +301,9 @@ export default function DashboardPage() {
         status={applicationStatus}
         applicantName={applicantName}
         userEmail={userEmail}
+        requiresCompliance={requiresCompliance}
+        hasOrg={Boolean(orgId)}
+        missingDocs={missingComplianceDocs}
         onCheckStatus={() => {
           setLoading(true)
           loadPortalData()

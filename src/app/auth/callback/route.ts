@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { getSubmittedComplianceSummary } from "@/lib/compliance/submission-status";
 
 type WorkerClassification =
   | "W2_In_House"
@@ -75,12 +76,11 @@ export async function GET(request: Request) {
         const { data: profile } = await supabase
           .from("profiles")
           .select(
-            "role, org_id, phone, worker_classification, employment_type, application_status, application_reviewed_at"
+            "role, org_id, phone, worker_classification, employment_type, requires_compliance, application_status, application_reviewed_at"
           )
           .eq("id", user.id)
           .maybeSingle();
 
-        // Create profile if no DB trigger created one yet
         if (!profile && metaClass) {
           await supabase.from("profiles").upsert(
             {
@@ -97,7 +97,6 @@ export async function GET(request: Request) {
             { onConflict: "id" }
           );
         } else if (profile && metaClass) {
-          // Only sync signup metadata before an admin has reviewed the account
           const isNonAdmin =
             profile.role !== "Admin" && profile.role !== "Internal_Admin";
           const isUnreviewed =
@@ -133,20 +132,43 @@ export async function GET(request: Request) {
           }
         }
 
-        const effectiveClass =
-          metaClass || profile?.worker_classification || "Subcontractor_Company";
-        const effectiveStatus = profile?.application_status || "pending";
-
         if (profile?.role === "Admin" || profile?.role === "Internal_Admin") {
           return NextResponse.redirect(`${origin}/admin`);
         }
 
-        if (effectiveStatus === "denied") {
+        const effectiveStatus = profile?.application_status || "pending";
+        if (effectiveStatus === "denied" || effectiveStatus === "approved") {
           return NextResponse.redirect(`${origin}/dashboard`);
         }
 
-        if (effectiveClass === "Subcontractor_Company" && !profile?.org_id) {
-          return NextResponse.redirect(`${origin}/onboarding`);
+        const isReviewed = Boolean(
+          profile?.application_reviewed_at ||
+            (profile?.application_status &&
+              profile.application_status !== "pending")
+        );
+
+        const effectiveRequiresCompliance = isReviewed
+          ? typeof profile?.requires_compliance === "boolean"
+            ? profile.requires_compliance
+            : profile?.employment_type === "Subcontractor"
+          : metaClass
+          ? resolvedRequiresCompliance
+          : typeof profile?.requires_compliance === "boolean"
+          ? profile.requires_compliance
+          : profile?.employment_type === "Subcontractor";
+
+        if (effectiveRequiresCompliance) {
+          if (!profile?.org_id) {
+            return NextResponse.redirect(`${origin}/onboarding`);
+          }
+          const { data: docs } = await supabase
+            .from("compliance_docs")
+            .select("doc_type, status")
+            .eq("org_id", profile.org_id);
+          const summary = getSubmittedComplianceSummary(docs || []);
+          if (!summary.allSubmitted) {
+            return NextResponse.redirect(`${origin}/onboarding?step=compliance`);
+          }
         }
       }
 
