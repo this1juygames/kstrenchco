@@ -89,6 +89,25 @@ export default function AdminInHouseTeamPage() {
   const [activeTab, setActiveTab] = useState<'roster' | 'dispatch' | 'payroll'>('roster')
   const [canViewPayroll, setCanViewPayroll] = useState(false)
 
+  useEffect(() => {
+    const applyTab = (tabParam: string | null) => {
+      if (tabParam === 'roster' || tabParam === 'dispatch') {
+        setActiveTab(tabParam)
+      } else if (tabParam === 'payroll' && canViewPayroll) {
+        setActiveTab('payroll')
+      }
+    }
+    applyTab(new URLSearchParams(window.location.search).get('tab'))
+    const onMenuNav = (e: Event) => {
+      const detail = (e as CustomEvent<{ path?: string; tab?: string }>).detail
+      if (detail?.path === '/admin/in-house') {
+        applyTab(detail.tab || 'roster')
+      }
+    }
+    window.addEventListener('kstrench:menu-nav', onMenuNav)
+    return () => window.removeEventListener('kstrench:menu-nav', onMenuNav)
+  }, [canViewPayroll])
+
   const [employees, setEmployees] = useState<EmployeeProfile[]>([])
   const [allProfiles, setAllProfiles] = useState<EmployeeProfile[]>([])
   const [jobs, setJobs] = useState<JobSummary[]>([])
@@ -170,13 +189,17 @@ export default function AdminInHouseTeamPage() {
     const profList = (profilesRes.data || []) as EmployeeProfile[]
     setAllProfiles(profList)
 
-    const inHouseList = profList.filter(
-      (p) =>
+    const inHouseList = profList.filter((p) => {
+      if (p.role === 'Admin' || p.role === 'Internal_Admin') return true
+      const appStatus = (
+        p as EmployeeProfile & { application_status?: string | null }
+      ).application_status
+      if (appStatus && appStatus !== 'approved') return false
+      return (
         p.employment_type === 'In_House' ||
-        (p.org_id && inHouseOrgIds.has(p.org_id)) ||
-        p.role === 'Admin' ||
-        p.role === 'Internal_Admin'
-    )
+        Boolean(p.org_id && inHouseOrgIds.has(p.org_id))
+      )
+    })
     setEmployees(inHouseList)
 
     const jobList = (jobsRes.data || []) as JobSummary[]

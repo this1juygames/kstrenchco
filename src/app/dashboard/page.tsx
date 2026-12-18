@@ -1,5 +1,8 @@
 'use client'
 
+import PortalMenuDropdown from '@/components/PortalMenuDropdown'
+import ApplicationStatusCard from '@/components/auth/ApplicationStatusCard'
+
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -65,6 +68,8 @@ export default function DashboardPage() {
   const [isCompliant, setIsCompliant] = useState(false)
   const [expiredDocNames, setExpiredDocNames] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [applicationStatus, setApplicationStatus] = useState<'pending' | 'contacted' | 'approved' | 'denied'>('approved')
+  const [applicantName, setApplicantName] = useState<string | null>(null)
 
   // Assigned Jobs & Invoices State
   const [myJobs, setMyJobs] = useState<AssignedJob[]>([])
@@ -92,16 +97,29 @@ export default function DashboardPage() {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('org_id, role, employment_type')
+      .select('org_id, role, employment_type, full_name, application_status')
       .eq('id', user.id)
       .maybeSingle()
 
     const profileIsInHouse = profile?.employment_type === 'In_House'
     if (profileIsInHouse) setIsInHouse(true)
+    setApplicantName(profile?.full_name || null)
 
     // If an Admin hits /dashboard, take them to the Admin Command Center
     if (profile?.role === 'Admin' || profile?.role === 'Internal_Admin') {
-      router.push('/admin/subcontractors')
+      router.push('/admin')
+      return
+    }
+
+    const rawAppStatus = (profile?.application_status || 'approved').toLowerCase()
+    const normalizedAppStatus: 'pending' | 'contacted' | 'approved' | 'denied' =
+      rawAppStatus === 'pending' || rawAppStatus === 'contacted' || rawAppStatus === 'denied'
+        ? rawAppStatus
+        : 'approved'
+    setApplicationStatus(normalizedAppStatus)
+
+    if (normalizedAppStatus !== 'approved') {
+      setLoading(false)
       return
     }
 
@@ -159,6 +177,29 @@ export default function DashboardPage() {
   useEffect(() => {
     loadPortalData()
   }, [])
+
+  useEffect(() => {
+    if (loading || applicationStatus !== 'approved') return
+    const scrollToHash = (rawHash: string) => {
+      const id = rawHash.replace(/^#/, '')
+      if (!id) return
+      const el = document.getElementById(id)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }
+    if (window.location.hash) {
+      setTimeout(() => scrollToHash(window.location.hash), 80)
+    }
+    const onMenuNav = (e: Event) => {
+      const detail = (e as CustomEvent<{ path?: string; hash?: string }>).detail
+      if (detail?.path === '/dashboard' && detail.hash) {
+        setTimeout(() => scrollToHash(detail.hash!), 40)
+      }
+    }
+    window.addEventListener('kstrench:menu-nav', onMenuNav)
+    return () => window.removeEventListener('kstrench:menu-nav', onMenuNav)
+  }, [loading, applicationStatus])
 
   const handleSubmitInvoice = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -218,14 +259,30 @@ export default function DashboardPage() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()
-    router.push('/jobs')
+    router.push('/login')
+    router.refresh()
   }
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-500 text-sm">
-        Loading Subcontractor Portal...
+      <div className="min-h-dvh bg-[rgb(255,255,255)] flex items-center justify-center text-[#1E3A5F] text-sm font-semibold">
+        Loading K.S. Trenchco Portal...
       </div>
+    )
+  }
+
+  if (applicationStatus !== 'approved') {
+    return (
+      <ApplicationStatusCard
+        status={applicationStatus}
+        applicantName={applicantName}
+        userEmail={userEmail}
+        onCheckStatus={() => {
+          setLoading(true)
+          loadPortalData()
+        }}
+        onSignOut={handleSignOut}
+      />
     )
   }
 
@@ -237,56 +294,40 @@ export default function DashboardPage() {
             <div className={styles.brandIconBox}>
               <ShieldCheck className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className={styles.brandTitle}>K.S. Trencho</h1>
-              <p className={styles.brandSub}>{userEmail}</p>
+            <div className="min-w-0">
+              <h1 className={styles.brandTitle}>K.S. Trenchco</h1>
+              <p className={styles.brandSub}>
+                {isInHouse ? 'In-House Crew' : 'Subcontractor'} • {userEmail}
+              </p>
             </div>
           </div>
 
           <div className={styles.navGroup}>
-            <button
-              onClick={() => router.push('/onboarding')}
-              className={styles.secondaryNavBtn}
-            >
-              <UserCheck className="w-4 h-4 text-blue-600" />
-              <span className="hidden sm:inline">Edit Capabilities</span>
-            </button>
-            <button
-              onClick={() => router.push('/dashboard/jobs')}
-              className={styles.secondaryNavBtn}
-            >
-              <Briefcase className="w-4 h-4 text-blue-600" />
-              <span>My Jobs</span>
-            </button>
-            <button
-              onClick={() => router.push('/jobs')}
-              className={styles.primaryNavBtn}
-            >
-              <Briefcase className="w-4 h-4 text-amber-300" />
-              <span>Job Board</span>
-            </button>
-            <button onClick={handleSignOut} className={styles.signOutBtn}>
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Exit</span>
-            </button>
+            <PortalMenuDropdown variant="light" align="right" />
           </div>
         </div>
       </header>
 
       <main className={styles.mainContainer}>
         {/* 1. PERSONAL PROFILE, CREW SCHEDULE & DIRECT DEPOSIT (LOCKED TO KATHY & KYLE) */}
-        <MyProfileAndDirectDeposit
-          isInHouse={isInHouse}
-          orgId={orgId}
-          orgName={orgName}
-        />
+        <div id="account" className="scroll-mt-24">
+          <MyProfileAndDirectDeposit
+            isInHouse={isInHouse}
+            orgId={orgId}
+            orgName={orgName}
+          />
+        </div>
 
         {/* 2. COMPLIANCE HEALTH BAR + 4-CARD VAULT (SUBCONTRACTORS ONLY) */}
-        {!isInHouse && orgId && <ComplianceVault orgId={orgId} />}
+        {!isInHouse && orgId && (
+          <div id="compliance" className="scroll-mt-24">
+            <ComplianceVault orgId={orgId} />
+          </div>
+        )}
 
         {/* 3. SUBMIT INVOICE & BILLING LEDGER (SUBCONTRACTORS ONLY) */}
         {!isInHouse && (
-        <section className={styles.sectionCard}>
+        <section id="invoices" className={`${styles.sectionCard} scroll-mt-24`}>
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
@@ -301,7 +342,7 @@ export default function DashboardPage() {
 
           {myJobs.length === 0 ? (
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-              No active jobs are assigned to your profile yet. Once K.S. Trencho awards your bid or assigns a project, you can submit invoices right here.
+              No active jobs are assigned to your profile yet. Once K.S. Trenchco awards your bid or assigns a project, you can submit invoices right here.
             </div>
           ) : (
             <form

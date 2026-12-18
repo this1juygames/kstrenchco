@@ -1,5 +1,7 @@
 'use client'
 
+import PortalMenuDropdown from '@/components/PortalMenuDropdown'
+
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -262,12 +264,15 @@ export default function OnboardingWizardPage() {
               Subcontractor Qualification ({step}/4)
             </span>
           </div>
-          <button
-            onClick={() => router.push('/jobs')}
-            className="text-xs font-semibold text-blue-600"
-          >
-            Browse Jobs →
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => router.push('/jobs')}
+              className="hidden sm:inline text-xs font-semibold text-blue-600"
+            >
+              Browse Jobs →
+            </button>
+            <PortalMenuDropdown variant="light" align="right" />
+          </div>
         </div>
         <div className={styles.progressTrack}>
           <div className={styles.progressFill} style={{ width: `${(step / 4) * 100}%` }} />

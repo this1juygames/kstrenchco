@@ -1,5 +1,7 @@
 'use client'
 
+import PortalMenuDropdown from '@/components/PortalMenuDropdown'
+
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -299,53 +301,30 @@ export default function PublicJobBoardPage() {
             {!userId ? (
               <>
                 <button
-                  onClick={() => router.push('/login?mode=signin')}
+                  onClick={() => router.push('/login')}
                   className={styles.secondaryBtn}
                 >
                   Sign In
                 </button>
                 <button
-                  onClick={() => router.push('/login?mode=signup')}
-                  className={styles.primaryBtn}
+                  onClick={() => router.push('/invite')}
+                  className={`${styles.primaryBtn} hidden sm:flex`}
                 >
-                  Register as Sub
+                  Create Account
                 </button>
               </>
             ) : (
-              <>
-                {isAdmin && (
-                  <>
-                    <button
-                      onClick={() => router.push('/admin/jobs')}
-                      className={styles.yellowBadgeBtn}
-                    >
-                      <PlusCircle className="w-4 h-4" />
-                      <span>Admin Dispatch</span>
-                    </button>
-                    <button
-                      onClick={() => router.push('/admin/subcontractors')}
-                      className={styles.secondaryBtn}
-                    >
-                      <Users className="w-4 h-4 text-blue-600" />
-                      <span>Crew &amp; Sub Database</span>
-                    </button>
-                  </>
-                )}
+              isAdmin && (
                 <button
-                  onClick={() => router.push('/onboarding')}
-                  className={styles.secondaryBtn}
+                  onClick={() => router.push('/admin/jobs')}
+                  className={`${styles.yellowBadgeBtn} hidden sm:flex`}
                 >
-                  <UserCheck className="w-4 h-4 text-blue-600" />
-                  <span className="hidden sm:inline">Qualification Profile</span>
+                  <PlusCircle className="w-4 h-4" />
+                  <span>Admin Dispatch</span>
                 </button>
-                <button
-                  onClick={() => router.push('/dashboard')}
-                  className={styles.primaryBtn}
-                >
-                  Compliance Vault
-                </button>
-              </>
+              )
             )}
+            <PortalMenuDropdown variant="light" align="right" />
           </div>
         </div>
       </header>

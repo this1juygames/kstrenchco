@@ -1,5 +1,7 @@
 "use client";
 
+import AdminCommandHeader from "@/components/admin/AdminCommandHeader";
+
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
@@ -47,7 +49,7 @@ export default function AdminComplianceQueuePage() {
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const notifyToast = (msg: string | null) => {
-    notifyToast(msg);
+    setToast(msg);
     if (!msg) return;
     const clean = msg.replace(/^[✓⚠️]\s*/, "");
     if (
@@ -219,16 +221,17 @@ export default function AdminComplianceQueuePage() {
   const isImage = selectedItem?.file_path.match(/\.(jpg|jpeg|png|webp|gif)$/i);
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto space-y-5">
-        {/* Top Header */}
+    <main className="min-h-screen bg-slate-950 text-slate-100 pb-10">
+      <AdminCommandHeader
+        title="Compliance Review Queue"
+        subtitle="Review & approve W-9, COI, License & NDA documents"
+      />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-5">
+        {/* Filter Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
-              Admin Command Center
-            </p>
-            <h1 className="text-2xl font-bold text-white">Compliance Review Queue</h1>
-          </div>
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Filter Submissions
+          </p>
 
           <div className="flex flex-wrap items-center gap-2">
             <Link

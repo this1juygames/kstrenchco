@@ -37,6 +37,7 @@ interface VerifiedWorker {
   employment_type: string | null
   org_id: string | null
   is_active: boolean | null
+  application_status?: string | null
 }
 
 interface ComplianceDocSummary {
@@ -64,7 +65,7 @@ export default function VerifiedReadyDirectoryCard() {
         supabase
           .from('profiles')
           .select(
-            'id, full_name, email, phone, job_title, worker_classification, employment_type, org_id, is_active'
+            'id, full_name, email, phone, job_title, worker_classification, employment_type, org_id, is_active, application_status'
           )
           .order('full_name', { ascending: true }),
         supabase.from('compliance_docs').select('id, org_id, doc_type, status'),
@@ -105,13 +106,15 @@ export default function VerifiedReadyDirectoryCard() {
       }
     }
 
-    const readyCrew = workers.filter(
-      (w) =>
-        w.is_active !== false &&
-        (w.worker_classification === 'W2_In_House' ||
-          w.worker_classification === '1099_Day_Rate' ||
-          w.employment_type === 'In_House')
-    )
+    const readyCrew = workers.filter((w) => {
+      const isApproved =
+        !w.application_status || w.application_status === 'approved'
+      const isInHouseWorker =
+        w.employment_type === 'In_House' ||
+        (w.worker_classification === 'W2_In_House' &&
+          w.employment_type !== 'Subcontractor')
+      return w.is_active !== false && isApproved && isInHouseWorker
+    })
 
     return {
       verifiedSubs: readySubs,

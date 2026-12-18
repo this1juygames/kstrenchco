@@ -1,5 +1,44 @@
 'use client'
 
+import PortalMenuDropdown from '@/components/PortalMenuDropdown'
+
+function ReportIntentBanner() {
+  const [intent, setIntent] = useState<'daily' | 'damage' | null>(null)
+
+  useEffect(() => {
+    const sync = (val: string | null) => {
+      if (val === 'daily' || val === 'damage') setIntent(val)
+      else setIntent(null)
+    }
+    sync(new URLSearchParams(window.location.search).get('report'))
+    const onMenuNav = (e: Event) => {
+      const detail = (e as CustomEvent<{ path?: string; report?: string }>).detail
+      if (detail?.path === '/dashboard/jobs') {
+        sync(detail.report || null)
+      }
+    }
+    window.addEventListener('kstrench:menu-nav', onMenuNav)
+    return () => window.removeEventListener('kstrench:menu-nav', onMenuNav)
+  }, [])
+
+  if (!intent) return null
+
+  const isDamage = intent === 'damage'
+  return (
+    <div
+      className={`rounded-xl border p-3.5 text-xs font-bold ${
+        isDamage
+          ? 'bg-red-50 border-red-200 text-red-800'
+          : 'bg-amber-50 border-amber-300 text-amber-950'
+      }`}
+    >
+      {isDamage
+        ? 'Select an assigned job below to file a Damage Report.'
+        : 'Select an assigned job below to submit a Daily Unit Report (Daily).'}
+    </div>
+  )
+}
+
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -166,23 +205,18 @@ export default function SubcontractorJobsPage() {
           <div className={styles.navGroup}>
             <button
               onClick={() => router.push('/dashboard')}
-              className={styles.secondaryNavBtn}
+              className={`${styles.secondaryNavBtn} hidden sm:flex`}
             >
               <ArrowLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Dashboard</span>
+              <span>Dashboard</span>
             </button>
-            <button
-              onClick={() => router.push('/jobs')}
-              className={styles.primaryNavBtn}
-            >
-              <Search className="w-4 h-4" />
-              <span>Browse Open Jobs</span>
-            </button>
+            <PortalMenuDropdown variant="light" align="right" />
           </div>
         </div>
       </header>
 
       <main className={styles.mainContainer}>
+        <ReportIntentBanner />
         {/* Section 1: Awarded & Active Jobs */}
         <section className={styles.sectionCard}>
           <div className={styles.sectionHeader}>
@@ -233,7 +267,11 @@ export default function SubcontractorJobsPage() {
                   </div>
 
                   <button
-                    onClick={() => router.push(`/dashboard/jobs/${job.id}`)}
+                    onClick={() => {
+                      const rep = new URLSearchParams(window.location.search).get('report')
+                      const query = rep === 'daily' || rep === 'damage' ? `?report=${rep}` : ''
+                      router.push(`/dashboard/jobs/${job.id}${query}`)
+                    }}
                     className={styles.workspaceBtn}
                   >
                     <span>Open Job Workspace</span>

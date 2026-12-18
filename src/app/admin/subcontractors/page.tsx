@@ -737,59 +737,6 @@ export default function AdminSubcontractorDirectory() {
 
       <main className={styles.container}>
         <VerifiedReadyDirectoryCard />
-        <section className={styles.kpiGrid}>
-          <div className={styles.kpiCard}>
-            <span className="text-[11px] font-bold uppercase text-slate-500">
-              Registered Subcontractors
-            </span>
-            <span className="text-xl font-extrabold text-slate-900">
-              {subs.length} Companies
-            </span>
-            <span className="text-[11px] text-emerald-700 font-semibold">
-              {subs.filter((s) => s.is_compliant).length} Approved
-            </span>
-          </div>
-
-          <div className={styles.kpiCard}>
-            <span className="text-[11px] font-bold uppercase text-slate-500">
-              Active Jobs & Bids
-            </span>
-            <span className="text-xl font-extrabold text-blue-700">
-              {jobs.length} Open Jobs
-            </span>
-            <span className="text-[11px] text-slate-600 font-semibold">
-              {bids.length} Total Bids Submitted
-            </span>
-          </div>
-
-          <div
-            onClick={() => setActiveTab('invoices')}
-            className={`${styles.kpiCard} cursor-pointer border-amber-300 bg-amber-50/40`}
-          >
-            <span className="text-[11px] font-bold uppercase text-amber-900">
-              Pending Invoices Queue
-            </span>
-            <span className="text-xl font-extrabold text-amber-900">
-              ${pendingInvoiceTotal.toLocaleString()}
-            </span>
-            <span className="text-[11px] text-amber-800 font-semibold">
-              {pendingInvoices.length} Invoice(s) Awaiting Action →
-            </span>
-          </div>
-
-          <div className={styles.kpiCard}>
-            <span className="text-[11px] font-bold uppercase text-slate-500">
-              Total Invoices Paid Out
-            </span>
-            <span className="text-xl font-extrabold text-emerald-700">
-              ${paidInvoiceTotal.toLocaleString()}
-            </span>
-            <span className="text-[11px] text-slate-500 font-semibold">
-              {invoices.filter((i) => i.status === 'Paid').length} Completed Payouts
-            </span>
-          </div>
-        </section>
-
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className={styles.tabBar}>
             <button

@@ -49,7 +49,7 @@ export default function QuickCrewJobSwitcher() {
     const [profRes, jobsRes, assignRes] = await Promise.all([
       supabase
         .from('profiles')
-        .select('id, full_name, email, job_title, worker_classification, employment_type, is_active')
+        .select('id, full_name, email, job_title, worker_classification, employment_type, is_active, application_status')
         .order('full_name', { ascending: true }),
       supabase
         .from('jobs')
@@ -64,11 +64,16 @@ export default function QuickCrewJobSwitcher() {
         is_active?: boolean | null
         worker_classification?: string | null
         employment_type?: string | null
-      }) =>
-        p.is_active !== false &&
-        (p.worker_classification === 'W2_In_House' ||
-          p.worker_classification === '1099_Day_Rate' ||
-          p.employment_type === 'In_House')
+        application_status?: string | null
+      }) => {
+        const isApproved =
+          !p.application_status || p.application_status === 'approved'
+        const isInHouseWorker =
+          p.employment_type === 'In_House' ||
+          (p.worker_classification === 'W2_In_House' &&
+            p.employment_type !== 'Subcontractor')
+        return p.is_active !== false && isApproved && isInHouseWorker
+      }
     ) as CrewMemberOption[]
 
     setCrew(activeCrew)

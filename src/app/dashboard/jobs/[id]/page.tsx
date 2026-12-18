@@ -1,5 +1,7 @@
 'use client'
 
+import PortalMenuDropdown from '@/components/PortalMenuDropdown'
+
 import { triggerSuccessPopup, triggerErrorPopup } from "@/components/ui/FeedbackPopupProvider";
 import { Suspense, useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
@@ -73,6 +75,23 @@ function ActiveJobWorkspaceContent() {
   const [orgId, setOrgId] = useState<string | null>(null)
   const [crewType, setCrewType] = useState<'In_House' | 'Subcontractor'>('Subcontractor')
   const [activeTab, setActiveTab] = useState<'daily' | 'damage' | 'overview'>('daily')
+
+  useEffect(() => {
+    const applyReportTab = (rep: string | null) => {
+      if (rep === 'daily' || rep === 'damage' || rep === 'overview') {
+        setActiveTab(rep)
+      }
+    }
+    applyReportTab(new URLSearchParams(window.location.search).get('report'))
+    const onMenuNav = (e: Event) => {
+      const detail = (e as CustomEvent<{ path?: string; report?: string }>).detail
+      if (detail?.report === 'daily' || detail?.report === 'damage') {
+        setActiveTab(detail.report)
+      }
+    }
+    window.addEventListener('kstrench:menu-nav', onMenuNav)
+    return () => window.removeEventListener('kstrench:menu-nav', onMenuNav)
+  }, [])
 
   const [dailyReports, setDailyReports] = useState<DailyReportRecord[]>([])
   const [damageReports, setDamageReports] = useState<DamageReportRecord[]>([])
@@ -385,15 +404,18 @@ function ActiveJobWorkspaceContent() {
             <span>My Jobs</span>
           </button>
 
-          <a
-            href={mapsHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.mapsBtn}
-          >
-            <Navigation className="w-4 h-4" />
-            <span>Open in Maps</span>
-          </a>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={mapsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.mapsBtn}
+            >
+              <Navigation className="w-4 h-4" />
+              <span className="hidden sm:inline">Open in Maps</span>
+            </a>
+            <PortalMenuDropdown variant="light" align="right" />
+          </div>
         </div>
       </header>
 
