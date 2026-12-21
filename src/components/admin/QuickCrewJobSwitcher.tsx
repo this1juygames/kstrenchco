@@ -1,278 +1,440 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
   triggerSuccessPopup,
   triggerErrorPopup,
 } from '@/components/ui/FeedbackPopupProvider'
-import { ArrowRightLeft, CheckCircle2, Trash2, Users } from 'lucide-react'
+import {
+  ATTENDANCE_STATUSES,
+  formatJobLabel,
+  getLocalDateString,
+  type AttendanceStatus,
+  type InHouseWorker,
+  type JobCrewDay,
+  type JobCrewDayMember,
+  type JobSummary,
+} from '@/types/in-house'
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
+  Users,
+} from 'lucide-react'
 
-interface CrewMemberOption {
-  id: string
-  full_name: string | null
-  email: string | null
-  job_title: string | null
-  worker_classification: string | null
-  employment_type: string | null
+const styles = {
+  shell:
+    'bg-[rgb(255,255,255)] border border-[#fffb00] rounded-2xl shadow-[0_6px_22px_rgba(30,58,95,0.06)] overflow-hidden',
+  toggleBtn:
+    'w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F2F6FA]/70 transition cursor-pointer',
+  body: 'px-4 pb-4 pt-3 border-t border-[#E6EEF6] space-y-4',
+  label: 'block text-[11px] font-bold uppercase tracking-wide text-[#1E3A5F] mb-1',
+  input:
+    'w-full min-h-[44px] px-3 py-2 bg-[#F2F6FA] border border-[#D6E2EE] rounded-xl text-xs font-semibold text-[#1E3A5F] focus:outline-none focus:border-[#1560BD] focus:bg-white transition',
+  submitIdle: 'bg-[#1560BD] hover:bg-[#10468C] text-white shadow-xs',
+  submitFlash: 'bg-emerald-500 text-white scale-[0.98]',
+  rowCard:
+    'px-3 py-2.5 rounded-xl bg-[#F2F6FA] border border-[#D6E2EE] flex items-center justify-between gap-2 text-xs',
 }
 
-interface ActiveJobOption {
-  id: string
-  job_number: string | null
-  title: string | null
-  job_city: string | null
-  job_state: string | null
-  status: string
+interface QuickCrewJobSwitcherProps {
+  refreshKey?: number
+  onChanged?: () => void
 }
 
-interface CrewAssignmentRow {
-  id: string
-  job_id: string
-  profile_id: string
-  assigned_role: string | null
-}
+export default function QuickCrewJobSwitcher({
+  refreshKey = 0,
+  onChanged,
+}: QuickCrewJobSwitcherProps) {
+  const supabase = useMemo(() => createClient(), [])
 
-export default function QuickCrewJobSwitcher() {
-  const supabase = createClient()
+  const [expanded, setExpanded] = useState(false)
+  const [workDate, setWorkDate] = useState('')
+  const [workers, setWorkers] = useState<InHouseWorker[]>([])
+  const [jobs, setJobs] = useState<JobSummary[]>([])
+  const [dayRows, setDayRows] = useState<JobCrewDay[]>([])
+  const [dayMembers, setDayMembers] = useState<JobCrewDayMember[]>([])
 
-  const [crew, setCrew] = useState<CrewMemberOption[]>([])
-  const [jobs, setJobs] = useState<ActiveJobOption[]>([])
-  const [assignments, setAssignments] = useState<CrewAssignmentRow[]>([])
-  const [selectedCrewId, setSelectedCrewId] = useState('')
+  const [selectedWorkerId, setSelectedWorkerId] = useState('')
   const [selectedJobId, setSelectedJobId] = useState('')
-  const [assignedRole, setAssignedRole] = useState('Crew Member')
-  const [replaceExisting, setReplaceExisting] = useState(true)
+  const [crewRole, setCrewRole] = useState('')
+  const [attendanceStatus, setAttendanceStatus] = useState<AttendanceStatus>('Assigned')
+  const [replaceSameDay, setReplaceSameDay] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [flashed, setFlashed] = useState(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const loadData = async () => {
-    const [profRes, jobsRes, assignRes] = await Promise.all([
+  useEffect(() => {
+    setWorkDate(getLocalDateString())
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const loadData = useCallback(async (targetDate: string) => {
+    if (!targetDate) return
+    const [workersRes, jobsRes, daysRes] = await Promise.all([
       supabase
-        .from('profiles')
-        .select('id, full_name, email, job_title, worker_classification, employment_type, is_active, application_status')
+        .from('in_house_workers')
+        .select('*')
+        .eq('is_active', true)
         .order('full_name', { ascending: true }),
       supabase
         .from('jobs')
-        .select('id, job_number, title, job_city, job_state, status')
-        .neq('status', 'Completed')
+        .select('id, job_number, title, location, job_city, job_state, status')
+        .or('status.is.null,status.neq.Completed')
         .order('created_at', { ascending: false }),
-      supabase.from('job_crew_assignments').select('*'),
+      supabase
+        .from('job_crew_days')
+        .select('*')
+        .eq('work_date', targetDate),
     ])
 
-    const activeCrew = (profRes.data || []).filter(
-      (p: {
-        is_active?: boolean | null
-        worker_classification?: string | null
-        employment_type?: string | null
-        application_status?: string | null
-      }) => {
-        const isApproved =
-          !p.application_status || p.application_status === 'approved'
-        const isInHouseWorker =
-          p.employment_type === 'In_House' ||
-          (p.worker_classification === 'W2_In_House' &&
-            p.employment_type !== 'Subcontractor')
-        return p.is_active !== false && isApproved && isInHouseWorker
-      }
-    ) as CrewMemberOption[]
+    const activeWorkers = (workersRes.data || []) as InHouseWorker[]
+    const activeJobs = (jobsRes.data || []) as JobSummary[]
+    const days = (daysRes.data || []) as JobCrewDay[]
 
-    setCrew(activeCrew)
-    const activeJobs = (jobsRes.data || []) as ActiveJobOption[]
+    setWorkers(activeWorkers)
     setJobs(activeJobs)
-    if (assignRes.data) setAssignments(assignRes.data as CrewAssignmentRow[])
+    setDayRows(days)
 
-    if (activeCrew.length > 0 && !selectedCrewId) {
-      setSelectedCrewId(activeCrew[0].id)
-      setAssignedRole(activeCrew[0].job_title || 'Crew Member')
+    if (days.length > 0) {
+      const { data: memData } = await supabase
+        .from('job_crew_day_members')
+        .select('*')
+        .in(
+          'job_crew_day_id',
+          days.map((d) => d.id)
+        )
+      setDayMembers((memData || []) as JobCrewDayMember[])
+    } else {
+      setDayMembers([])
     }
-    if (activeJobs.length > 0 && !selectedJobId) {
-      setSelectedJobId(activeJobs[0].id)
-    }
-  }
+
+    setSelectedWorkerId((prev) => {
+      if (prev && activeWorkers.some((w) => w.id === prev)) return prev
+      const first = activeWorkers[0]
+      if (first?.role_title) setCrewRole(first.role_title)
+      return first?.id || ''
+    })
+
+    setSelectedJobId((prev) => {
+      if (prev && activeJobs.some((j) => j.id === prev)) return prev
+      return activeJobs[0]?.id || ''
+    })
+  }, [supabase])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    if (workDate) {
+      loadData(workDate)
+    }
+  }, [workDate, refreshKey, loadData])
 
-  const handleSwitchCrewToJob = async (e: React.FormEvent) => {
+  const handleQuickAssign = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedCrewId || !selectedJobId) {
-      triggerErrorPopup('Select both a crew member and a target job.', 'Missing Selection')
+    if (!selectedWorkerId || !selectedJobId || !workDate) {
+      triggerErrorPopup(
+        'Select a worker, job, and date first.',
+        'Missing Selection'
+      )
       return
     }
 
+    const worker = workers.find((w) => w.id === selectedWorkerId)
+    const job = jobs.find((j) => j.id === selectedJobId)
+    if (!worker || !job) return
+
     setSubmitting(true)
+    if (timerRef.current) clearTimeout(timerRef.current)
+    setFlashed(true)
+    timerRef.current = setTimeout(() => setFlashed(false), 220)
+
     const {
       data: { user },
     } = await supabase.auth.getUser()
 
-    if (replaceExisting) {
-      await supabase
-        .from('job_crew_assignments')
-        .delete()
-        .eq('profile_id', selectedCrewId)
+    if (replaceSameDay) {
+      const otherDayIds = dayRows
+        .filter((d) => d.job_id !== selectedJobId)
+        .map((d) => d.id)
+      if (otherDayIds.length > 0) {
+        await supabase
+          .from('job_crew_day_members')
+          .delete()
+          .eq('worker_id', selectedWorkerId)
+          .in('job_crew_day_id', otherDayIds)
+      }
     }
 
-    const { error } = await supabase.from('job_crew_assignments').upsert(
-      {
-        job_id: selectedJobId,
-        profile_id: selectedCrewId,
-        assigned_role: assignedRole.trim() || 'Crew Member',
-        assigned_by: user?.id || null,
-      },
-      { onConflict: 'job_id,profile_id' }
-    )
+    const { data: dayRow, error: dayErr } = await supabase
+      .from('job_crew_days')
+      .upsert(
+        {
+          job_id: selectedJobId,
+          work_date: workDate,
+          created_by: user?.id || null,
+        },
+        { onConflict: 'job_id,work_date' }
+      )
+      .select('id')
+      .single()
 
-    setSubmitting(false)
-
-    if (error) {
-      triggerErrorPopup(`Could not switch worker to job: ${error.message}`, 'Dispatch Error')
+    if (dayErr || !dayRow) {
+      setSubmitting(false)
+      triggerErrorPopup(
+        dayErr?.message || 'Could not assign worker to job.',
+        'Assign Error'
+      )
       return
     }
 
-    const worker = crew.find((c) => c.id === selectedCrewId)
-    const job = jobs.find((j) => j.id === selectedJobId)
-    const jobLabel = job?.job_number ? `Job #${job.job_number}` : job?.title || 'selected job'
+    const resolvedRole = crewRole.trim() || worker.role_title || 'Crew Member'
+    const isForemanRole = resolvedRole.toLowerCase().includes('foreman')
+
+    const { error: memErr } = await supabase
+      .from('job_crew_day_members')
+      .upsert(
+        {
+          job_crew_day_id: dayRow.id,
+          worker_id: selectedWorkerId,
+          crew_role: resolvedRole,
+          is_foreman: isForemanRole,
+          attendance_status: attendanceStatus,
+          updated_by: user?.id || null,
+        },
+        { onConflict: 'job_crew_day_id,worker_id' }
+      )
+
+    setSubmitting(false)
+
+    if (memErr) {
+      triggerErrorPopup(memErr.message, 'Assign Error')
+      return
+    }
 
     triggerSuccessPopup(
-      `${worker?.full_name || 'Worker'} switched to ${jobLabel}.`,
-      'Crew Dispatched'
+      `${worker.full_name} set to ${attendanceStatus} on ${formatJobLabel(job)} (${workDate}).`,
+      'Job Assignment Updated'
     )
-    await loadData()
+    await loadData(workDate)
+    onChanged?.()
   }
 
-  const handleRemoveAssignment = async (assignmentId: string) => {
-    await supabase.from('job_crew_assignments').delete().eq('id', assignmentId)
-    triggerSuccessPopup('Crew assignment removed.', 'Updated')
-    await loadData()
+  const handleRemove = async (member: JobCrewDayMember) => {
+    const { error } = await supabase
+      .from('job_crew_day_members')
+      .delete()
+      .eq('id', member.id)
+    if (error) {
+      triggerErrorPopup(error.message, 'Remove Failed')
+      return
+    }
+    triggerSuccessPopup('Removed worker from this job date.', 'Updated')
+    await loadData(workDate)
+    onChanged?.()
   }
+
+  const dayMap = useMemo(() => {
+    const m = new Map<string, JobCrewDay>()
+    for (const d of dayRows) m.set(d.id, d)
+    return m
+  }, [dayRows])
 
   return (
-    <section className="bg-white border border-slate-200 border-t-4 border-t-blue-600 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
-      <div>
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">
-          Fast Field Dispatch
+    <section className={styles.shell}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+        className={styles.toggleBtn}
+      >
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <ArrowRightLeft className="w-4 h-4 text-[#1560BD] shrink-0" />
+          <span className="text-xs sm:text-sm font-extrabold text-[#1E3A5F]">
+            Quick Move One Worker
+          </span>
+          <span className="px-2 py-0.5 rounded-full bg-[#F2F6FA] border border-[#D6E2EE] text-[10px] font-extrabold text-[#1560BD]">
+            {dayMembers.length} assigned{workDate ? ` • ${workDate}` : ''}
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#1560BD] shrink-0">
+          <span>{expanded ? 'Hide' : 'Open'}</span>
+          {expanded ? (
+            <ChevronUp className="w-4 h-4" />
+          ) : (
+            <ChevronDown className="w-4 h-4" />
+          )}
         </span>
-        <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <ArrowRightLeft className="w-4 h-4 text-blue-600" />
-          <span>Switch In-House / Day-Rate Crew Across Jobs</span>
-        </h3>
-        <p className="text-xs text-slate-500">
-          Move a crew member onto a different active job immediately or add them to an additional crew.
-        </p>
-      </div>
+      </button>
 
-      <form onSubmit={handleSwitchCrewToJob} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div className="md:col-span-4">
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Crew Member *
-          </label>
-          <select
-            value={selectedCrewId}
-            onChange={(e) => {
-              const uid = e.target.value
-              setSelectedCrewId(uid)
-              const found = crew.find((c) => c.id === uid)
-              if (found?.job_title) setAssignedRole(found.job_title)
-            }}
-            className="w-full min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"
-          >
-            {crew.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.full_name || c.email} ({c.job_title || 'Crew'})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="md:col-span-4">
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Target Active Job *
-          </label>
-          <select
-            value={selectedJobId}
-            onChange={(e) => setSelectedJobId(e.target.value)}
-            className="w-full min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"
-          >
-            {jobs.map((j) => (
-              <option key={j.id} value={j.id}>
-                {j.job_number ? `Job #${j.job_number}` : j.title} —{' '}
-                {[j.job_city, j.job_state].filter(Boolean).join(', ')}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="md:col-span-2">
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Site Role
-          </label>
-          <input
-            type="text"
-            value={assignedRole}
-            onChange={(e) => setAssignedRole(e.target.value)}
-            className="w-full min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
-          />
-        </div>
-
-        <div className="md:col-span-2">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-2xs"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{submitting ? 'Moving...' : 'Switch Job'}</span>
-          </button>
-        </div>
-      </form>
-
-      <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={replaceExisting}
-          onChange={(e) => setReplaceExisting(e.target.checked)}
-          className="w-4 h-4 rounded border-slate-300 text-blue-600"
-        />
-        <span>Move worker off their previous job assignment when switching</span>
-      </label>
-
-      {assignments.length > 0 && (
-        <div className="pt-3 border-t border-slate-100 space-y-2">
-          <p className="text-[11px] font-extrabold uppercase text-slate-500 flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5 text-blue-600" />
-            <span>Active Crew-to-Job Assignments ({assignments.length})</span>
+      {expanded && (
+        <div className={styles.body}>
+          <p className="text-xs text-[#1E3A5F]/75">
+            Admin-only quick tool to move one worker onto a job for a date or mark Out Sick / Weather Delay without changing the permanent crew.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {assignments.map((a) => {
-              const member = crew.find((c) => c.id === a.profile_id)
-              const job = jobs.find((j) => j.id === a.job_id)
-              if (!member || !job) return null
-              return (
-                <div
-                  key={a.id}
-                  className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-extrabold text-slate-900 truncate">
-                      {member.full_name || member.email}
-                    </p>
-                    <p className="text-[11px] text-blue-700 font-bold truncate">
-                      → {job.job_number ? `Job #${job.job_number}` : job.title} ({a.assigned_role || 'Crew'})
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveAssignment(a.id)}
-                    title="Remove from job"
-                    className="min-h-[34px] min-w-[34px] rounded-lg bg-white hover:bg-red-50 border border-slate-200 text-slate-500 hover:text-red-600 flex items-center justify-center shrink-0"
+
+          {workers.length === 0 ? (
+            <div className="rounded-xl bg-[#F2F6FA] border border-dashed border-[#D6E2EE] p-4 text-xs text-[#1E3A5F]/80">
+              Add your team inside the <strong>In-House Roster</strong> tab below first — then you can assign anyone right here.
+            </div>
+          ) : jobs.length === 0 ? (
+            <div className="rounded-xl bg-[#F2F6FA] border border-dashed border-[#D6E2EE] p-4 text-xs text-[#1E3A5F]/80">
+              No open jobs found yet. Post a job in Admin Jobs to start assigning crews.
+            </div>
+          ) : (
+            <>
+              <form
+                onSubmit={handleQuickAssign}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
+              >
+                <div className="lg:col-span-2">
+                  <label className={styles.label}>Date</label>
+                  <input
+                    type="date"
+                    value={workDate}
+                    onChange={(e) => setWorkDate(e.target.value)}
+                    className={styles.input}
+                  />
+                </div>
+
+                <div className="lg:col-span-3">
+                  <label className={styles.label}>Worker</label>
+                  <select
+                    value={selectedWorkerId}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      setSelectedWorkerId(id)
+                      const found = workers.find((w) => w.id === id)
+                      setCrewRole(found?.role_title || '')
+                    }}
+                    className={styles.input}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    {workers.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.full_name}
+                        {w.role_title ? ` (${w.role_title})` : ''}
+                        {w.profile_id ? '' : ' • Admin-Only'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="lg:col-span-3">
+                  <label className={styles.label}>Target Job</label>
+                  <select
+                    value={selectedJobId}
+                    onChange={(e) => setSelectedJobId(e.target.value)}
+                    className={styles.input}
+                  >
+                    {jobs.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {formatJobLabel(j)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="lg:col-span-2">
+                  <label className={styles.label}>Status</label>
+                  <select
+                    value={attendanceStatus}
+                    onChange={(e) =>
+                      setAttendanceStatus(e.target.value as AttendanceStatus)
+                    }
+                    className={styles.input}
+                  >
+                    {ATTENDANCE_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="lg:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className={`w-full min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all duration-150 disabled:opacity-50 cursor-pointer ${
+                      flashed ? styles.submitFlash : styles.submitIdle
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{submitting ? 'Assigning...' : 'Assign'}</span>
                   </button>
                 </div>
-              )
-            })}
-          </div>
+
+                <div className="sm:col-span-2 lg:col-span-12 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E3A5F] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={replaceSameDay}
+                      onChange={(e) => setReplaceSameDay(e.target.checked)}
+                      className="w-4 h-4 rounded border-[#D6E2EE] text-[#1560BD]"
+                    />
+                    <span>Move off other jobs on {workDate} only (keeps past dates intact)</span>
+                  </label>
+
+                  <input
+                    type="text"
+                    value={crewRole}
+                    onChange={(e) => setCrewRole(e.target.value)}
+                    placeholder="Optional site role (e.g., Acting Foreman)"
+                    className="w-full sm:w-64 min-h-[38px] px-3 py-1.5 bg-[#F2F6FA] border border-[#D6E2EE] rounded-lg text-xs text-[#1E3A5F] focus:outline-none focus:border-[#1560BD]"
+                  />
+                </div>
+              </form>
+
+              {dayMembers.length > 0 && (
+                <div className="pt-3 border-t border-[#E6EEF6] space-y-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#1E3A5F]/75 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-[#1560BD]" />
+                    <span>
+                      Assigned on {workDate} ({dayMembers.length})
+                    </span>
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {dayMembers.map((m) => {
+                      const w = workers.find((x) => x.id === m.worker_id)
+                      const day = dayMap.get(m.job_crew_day_id)
+                      const job = day ? jobs.find((j) => j.id === day.job_id) : undefined
+                      if (!w || !job) return null
+                      const isAbsent = m.attendance_status !== 'Assigned'
+                      return (
+                        <div key={m.id} className={styles.rowCard}>
+                          <div className="min-w-0">
+                            <p className="font-extrabold text-[#1E3A5F] truncate">
+                              {w.full_name}
+                            </p>
+                            <p className="text-[11px] font-bold text-[#1560BD] truncate">
+                              → {formatJobLabel(job)}
+                              {m.crew_role ? ` (${m.crew_role})` : ''}
+                            </p>
+                            {isAbsent && (
+                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">
+                                {m.attendance_status}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemove(m)}
+                            title="Remove from this job date"
+                            className="min-h-[34px] min-w-[34px] rounded-lg bg-white hover:bg-red-50 border border-[#D6E2EE] text-[#1E3A5F]/60 hover:text-red-600 flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
     </section>

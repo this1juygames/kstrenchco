@@ -13,6 +13,7 @@ import {
   serializeDigitalNda,
 } from '@/lib/legal/nda-template'
 import { syncOrganizationCompliance } from '@/lib/compliance/sync-org-compliance'
+import { normalizePhoneNumbers, splitFullName } from '@/types/in-house'
 import {
   REQUIRED_COMPLIANCE_GROUPS,
   getSubmittedComplianceSummary,
@@ -445,9 +446,8 @@ export default function ApplicationsReviewPanel({
       .select('id')
       .maybeSingle()
 
-    setSavingId(null)
-
     if (error || !updatedRow) {
+      setSavingId(null)
       triggerErrorPopup(
         error?.message ||
           'Update blocked by Supabase permissions. Confirm admins have an UPDATE policy on public.profiles.',
@@ -456,15 +456,105 @@ export default function ApplicationsReviewPanel({
       return
     }
 
-    const destLabel =
-      chosenTrack === 'In_House'
-        ? 'In-House Roster & Crew Switcher'
-        : 'Subcontractor track (compliance & bidding)'
+    let rosterSyncNote = 'In-House Roster'
+    let rosterSyncWarning: string | null = null
 
-    triggerSuccessPopup(
-      `${p.full_name || p.email || 'Applicant'} approved and added to ${destLabel}.`,
-      'Application Approved'
-    )
+    if (chosenTrack === 'In_House') {
+      const normalizedFullName = (p.full_name || p.email || 'New Worker').trim().replace(/\s+/g, ' ')
+      const nameParts = splitFullName(normalizedFullName)
+      const incomingPhone = p.phone?.trim() || ''
+
+      const { data: alreadyLinked, error: linkedCheckErr } = await supabase
+        .from('in_house_workers')
+        .select('id, email, phone_numbers')
+        .eq('profile_id', p.id)
+        .maybeSingle()
+
+      if (linkedCheckErr) {
+        rosterSyncWarning = linkedCheckErr.message
+      } else if (alreadyLinked) {
+        const existingPhones = normalizePhoneNumbers(alreadyLinked.phone_numbers)
+        const patch: Record<string, unknown> = { is_active: true }
+        if (!alreadyLinked.email && p.email) patch.email = p.email
+        if (existingPhones.length === 0 && incomingPhone) {
+          patch.phone_numbers = [{ label: 'Primary Cell', number: incomingPhone }]
+        }
+        await supabase.from('in_house_workers').update(patch).eq('id', alreadyLinked.id)
+        rosterSyncNote = 'existing In-House Roster profile'
+      } else {
+        const { data: unlinkedRows } = await supabase
+          .from('in_house_workers')
+          .select('id, full_name, email, phone_numbers')
+          .is('profile_id', null)
+
+        const matchedRow = (unlinkedRows || []).find(
+          (row) =>
+            (row.full_name || '').trim().replace(/\s+/g, ' ').toLowerCase() ===
+            normalizedFullName.toLowerCase()
+        )
+
+        if (matchedRow) {
+          const existingPhones = normalizePhoneNumbers(matchedRow.phone_numbers)
+          const linkPatch: Record<string, unknown> = {
+            profile_id: p.id,
+            is_active: true,
+          }
+          if (!matchedRow.email && p.email) linkPatch.email = p.email
+          if (existingPhones.length === 0 && incomingPhone) {
+            linkPatch.phone_numbers = [{ label: 'Primary Cell', number: incomingPhone }]
+          }
+          const { error: linkErr } = await supabase
+            .from('in_house_workers')
+            .update(linkPatch)
+            .eq('id', matchedRow.id)
+          if (linkErr) rosterSyncWarning = linkErr.message
+          else rosterSyncNote = 'matched In-House Roster profile (login linked)'
+        } else {
+          const mappedWorkerType =
+            p.worker_classification === 'W2_In_House'
+              ? 'W-2'
+              : p.worker_classification === '1099_Day_Rate'
+              ? '1099'
+              : 'TBD'
+          const { error: insertErr } = await supabase
+            .from('in_house_workers')
+            .insert({
+              first_name: nameParts.first_name || normalizedFullName,
+              last_name: nameParts.last_name || null,
+              full_name: normalizedFullName,
+              email: p.email || null,
+              phone_numbers: incomingPhone
+                ? [{ label: 'Primary Cell', number: incomingPhone }]
+                : [],
+              worker_type: mappedWorkerType,
+              profile_id: p.id,
+              is_active: true,
+              created_by: user?.id || null,
+            })
+          if (insertErr) rosterSyncWarning = insertErr.message
+          else rosterSyncNote = 'new In-House Roster profile'
+        }
+      }
+    }
+
+    setSavingId(null)
+
+    if (rosterSyncWarning) {
+      triggerErrorPopup(
+        `Account approved, but adding to the In-House Roster failed: ${rosterSyncWarning}. You can import them manually from /admin/in-house.`,
+        'Approved (Roster Sync Warning)'
+      )
+    } else {
+      const destLabel =
+        chosenTrack === 'In_House'
+          ? rosterSyncNote
+          : 'Subcontractor track (compliance & bidding)'
+
+      triggerSuccessPopup(
+        `${p.full_name || p.email || 'Applicant'} approved and added to ${destLabel}.`,
+        'Application Approved'
+      )
+    }
     if (reviewTarget?.id === p.id) {
       setReviewTarget(null)
     }
