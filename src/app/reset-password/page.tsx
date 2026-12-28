@@ -46,8 +46,24 @@ export default function ResetPasswordPage() {
       setMessage({ type: 'error', text: error.message })
       setLoading(false)
     } else {
-      setMessage({ type: 'success', text: 'Password updated! Redirecting to job board...' })
-      setTimeout(() => router.push('/jobs'), 1500)
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+      let targetPath = '/jobs'
+      let targetLabel = 'job board'
+      if (user) {
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle()
+        if (prof?.role === 'Admin' || prof?.role === 'Internal_Admin') {
+          targetPath = '/admin'
+          targetLabel = 'Admin portal'
+        }
+      }
+      setMessage({ type: 'success', text: `Password updated! Redirecting to ${targetLabel}...` })
+      setTimeout(() => router.push(targetPath), 1500)
     }
   }
 
@@ -60,7 +76,7 @@ export default function ResetPasswordPage() {
           </div>
           <div>
             <h1 className={styles.title}>Set New Password</h1>
-            <p className={styles.subtitle}>K.S. Trencho Subcontractor Portal</p>
+            <p className={styles.subtitle}>K.S. Trenchco Portal</p>
           </div>
         </div>
 

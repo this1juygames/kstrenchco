@@ -1,5 +1,6 @@
 'use client'
 
+import { smartDeleteCrew } from '@/lib/in-house/crew-actions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
@@ -454,13 +455,17 @@ export default function StandingCrewsAndScheduleTab({
   }
 
   const handleDeleteCrew = async (crewId: string) => {
-    const { error } = await supabase.from('in_house_crews').delete().eq('id', crewId)
-    if (error) {
-      triggerErrorPopup(error.message, 'Delete Failed')
+    const crewName = crews.find((c) => c.id === crewId)?.name || 'Crew'
+    const res = await smartDeleteCrew(supabase, crewId, crewName)
+    if (!res.ok) {
+      triggerErrorPopup(res.error, 'Remove Failed')
       return
     }
     setConfirmDeleteCrewId(null)
-    triggerSuccessPopup('Crew deleted.', 'Removed')
+    triggerSuccessPopup(
+      res.message,
+      res.mode === 'archived' ? 'Crew Archived' : 'Crew Deleted'
+    )
     await onRefresh()
   }
 

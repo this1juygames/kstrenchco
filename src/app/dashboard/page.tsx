@@ -441,7 +441,7 @@ export default function DashboardPage() {
                 >
                   <PlusCircle className="w-4 h-4 text-amber-300" />
                   <span>
-                    {submittingInv ? 'Uploading Invoice...' : 'Submit Invoice to K.S. Trencho'}
+                    {submittingInv ? 'Uploading Invoice...' : 'Submit Invoice to K.S. Trenchco'}
                   </span>
                 </button>
               </div>

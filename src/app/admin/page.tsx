@@ -510,7 +510,7 @@ export default function AdminDashboardPage() {
     const j = jobsById[jobId]
     if (j?.job_number && j?.title) return `${j.job_number} — ${j.title}`
     if (j?.title) return j.title
-    return fallbackNum ? `Job #${fallbackNum}` : 'Field Report'
+    return fallbackNum ? `Job ${String(fallbackNum).trim().replace(/^#+/, '#')}` : 'Field Report'
   }
 
   const totalPendingApps = pendingInHouseApps.length + pendingSubApps.length
@@ -567,7 +567,7 @@ export default function AdminDashboardPage() {
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-extrabold text-slate-900 truncate">
-                              {j.job_number ? `#${j.job_number} — ` : ''}
+                              {j.job_number ? `${String(j.job_number).trim().replace(/^#+/, '#')} — ` : ''}
                               {j.title}
                             </p>
                             <p className="text-[11px] text-slate-500 truncate">
@@ -620,7 +620,7 @@ export default function AdminDashboardPage() {
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-extrabold text-slate-900 truncate">
-                              Job #{r.job_number || jobsById[r.job_id]?.job_number || '—'} • Lead:{' '}
+                              Job {String(r.job_number || jobsById[r.job_id]?.job_number || '—').trim().replace(/^#+/, '#')} • Lead:{' '}
                               {r.foreman_name || 'Unlisted'}
                             </p>
                             <p className="text-[11px] text-slate-500 truncate">
@@ -653,7 +653,7 @@ export default function AdminDashboardPage() {
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-extrabold text-slate-900 truncate">
-                              Job #{r.job_number || jobsById[r.job_id]?.job_number || '—'} •{' '}
+                              Job {String(r.job_number || jobsById[r.job_id]?.job_number || '—').trim().replace(/^#+/, '#')} •{' '}
                               {r.utility_damaged || 'Damage Report'}
                             </p>
                             <p className="text-[11px] text-slate-600 truncate">
@@ -1254,7 +1254,7 @@ export default function AdminDashboardPage() {
                                 {inHouse ? 'In-House' : 'Sub'}
                               </span>
                               <span className="text-[11px] font-bold text-slate-700">
-                                Job #{r.job_number || job?.job_number || '—'}
+                                Job {String(r.job_number || job?.job_number || '—').trim().replace(/^#+/, '#')}
                               </span>
                             </div>
                             <p className="text-xs font-extrabold text-slate-900 truncate">
@@ -1300,7 +1300,7 @@ export default function AdminDashboardPage() {
                               {inHouse ? 'In-House' : 'Sub'}
                             </span>
                             <span className="text-[11px] font-bold text-red-700">
-                              Job #{r.job_number || job?.job_number || '—'}
+                              Job {String(r.job_number || job?.job_number || '—').trim().replace(/^#+/, '#')}
                             </span>
                           </div>
                           <p className="text-xs font-extrabold text-slate-900 truncate">

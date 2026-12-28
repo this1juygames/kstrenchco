@@ -411,7 +411,7 @@ export default function MyProfileAndDirectDeposit({
                     </div>
                     <p className="text-sm font-extrabold text-slate-900">
                       {item.job?.title || 'Assigned Job'}
-                      {item.job?.job_number ? ` (#${item.job.job_number})` : ''}
+                      {item.job?.job_number ? ` (${String(item.job.job_number).trim().replace(/^#+/, '#')})` : ''}
                     </p>
                     <p className="text-xs text-slate-600">
                       {item.job?.location ||

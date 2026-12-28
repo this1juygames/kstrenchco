@@ -13,6 +13,8 @@ type EmploymentTrack = "In_House" | "Subcontractor";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
+  const nextParam = searchParams.get("next");
+  const typeParam = searchParams.get("type");
 
   if (code) {
     const cookieStore = await cookies();
@@ -36,6 +38,10 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
+      if (nextParam === "/reset-password" || typeParam === "recovery") {
+        return NextResponse.redirect(`${origin}/reset-password`);
+      }
+
       const {
         data: { user },
       } = await supabase.auth.getUser();

@@ -254,7 +254,7 @@ export default function ReportPdfModal({
                     CONSTRUCTION UTILITY DAMAGE REPORT
                   </p>
                   <p className="text-[11px] font-semibold">
-                    Job #{damageReport.job_number || '—'} • Warehouse #{damageReport.warehouse_number || '—'} •{' '}
+                    Job {String(damageReport.job_number || '—').trim().replace(/^#+/, '#')} • Warehouse #{damageReport.warehouse_number || '—'} •{' '}
                     {[damageReport.street_address, damageReport.city, damageReport.county, damageReport.state]
                       .filter(Boolean)
                       .join(', ')}

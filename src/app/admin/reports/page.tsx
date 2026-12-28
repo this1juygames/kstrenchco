@@ -289,7 +289,7 @@ export default function AdminGlobalReportsPage() {
     const j = jobsById[jobId]
     if (j?.job_number && j?.title) return `${j.job_number} — ${j.title}`
     if (j?.title) return j.title
-    return fallbackNum ? `Job #${fallbackNum}` : 'Field Report'
+    return fallbackNum ? `Job ${String(fallbackNum).trim().replace(/^#+/, '#')}` : 'Field Report'
   }
 
   return (
@@ -471,7 +471,7 @@ export default function AdminGlobalReportsPage() {
                             {inHouse ? 'In-House' : 'Subcontractor'}
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
-                            Job #{jobNum}
+                            Job {String(jobNum || '').trim().replace(/^#+/, '#')}
                           </span>
                           {r.crew_number && (
                             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
@@ -578,7 +578,7 @@ export default function AdminGlobalReportsPage() {
                           {inHouse ? 'In-House' : 'Subcontractor'}
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold">
-                          Job #{jobNum}
+                          Job {String(jobNum || '').trim().replace(/^#+/, '#')}
                         </span>
                         {r.cause_code && (
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">

@@ -341,7 +341,7 @@ export default function AdminSubcontractorDirectory() {
         .from('jobs')
         .update({
           assigned_org_id: selectedSub.id,
-          status: 'Assigned',
+          status: 'In_Progress',
         })
         .eq('id', assignJobId)
 
@@ -611,9 +611,9 @@ export default function AdminSubcontractorDirectory() {
       .filter((i) => i.status === 'Paid')
       .reduce((acc, i) => acc + Number(i.amount || 0), 0)
 
-    const subject = encodeURIComponent(`K.S. Trencho Contractor Dossier: ${sub.name}`)
+    const subject = encodeURIComponent(`K.S. Trenchco Contractor Dossier: ${sub.name}`)
     const body = encodeURIComponent(
-      `K.S. TRENCHO SUBCONTRACTOR DOSSIER\n` +
+      `K.S. TRENCHCO SUBCONTRACTOR DOSSIER\n` +
         `====================================\n` +
         `Company: ${sub.name}\n` +
         `Phone: ${phoneDraft || sub.primary_phone || 'N/A'}\n` +
@@ -925,7 +925,7 @@ export default function AdminSubcontractorDirectory() {
                   Global Subcontractor Invoices & Payout Queue
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Review, approve, or mark invoices paid across all K.S. Trencho projects.
+                  Review, approve, or mark invoices paid across all K.S. Trenchco projects.
                 </p>
               </div>
 
@@ -1040,7 +1040,7 @@ export default function AdminSubcontractorDirectory() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-600">
-                  K.S. Trencho Official Contractor Dossier
+                  K.S. Trenchco Official Contractor Dossier
                 </span>
                 <h2 className="text-xl font-extrabold text-slate-900">
                   {selectedSub.name}
@@ -1586,7 +1586,7 @@ export default function AdminSubcontractorDirectory() {
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-extrabold text-slate-900">
-                Post Official K.S. Trencho Job
+                Post Official K.S. Trenchco Job
               </h3>
               <button
                 onClick={() => setShowPostModal(false)}

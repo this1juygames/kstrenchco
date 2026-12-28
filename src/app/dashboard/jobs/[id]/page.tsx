@@ -16,6 +16,7 @@ import {
 import DailyUnitReportForm from '@/components/reports/DailyUnitReportForm'
 import DamageReportForm from '@/components/reports/DamageReportForm'
 import ReportPdfModal from '@/components/reports/ReportPdfModal'
+import JobSharedFolderTab from '@/components/dashboard/JobSharedFolderTab'
 import { OUT_OF_TOWN_WAIVER_TEXT, resolve811Link } from '@/lib/legal/out-of-town-waiver'
 import {
   ArrowLeft,
@@ -30,6 +31,7 @@ import {
   FileText,
   FileSpreadsheet,
   AlertTriangle,
+  FolderOpen,
 } from 'lucide-react'
 
 const styles = {
@@ -74,7 +76,7 @@ function ActiveJobWorkspaceContent() {
   const [userId, setUserId] = useState<string | null>(null)
   const [orgId, setOrgId] = useState<string | null>(null)
   const [crewType, setCrewType] = useState<'In_House' | 'Subcontractor'>('Subcontractor')
-  const [activeTab, setActiveTab] = useState<'daily' | 'damage' | 'overview'>('daily')
+  const [activeTab, setActiveTab] = useState<'daily' | 'damage' | 'overview' | 'folder'>('daily')
 
   useEffect(() => {
     const applyReportTab = (rep: string | null) => {
@@ -442,7 +444,7 @@ function ActiveJobWorkspaceContent() {
               </span>
               {job.job_number && (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                  Job #{job.job_number}
+                  Job {String(job.job_number || '').trim().replace(/^#+/, '#')}
                 </span>
               )}
               {job.warehouse_number && (
@@ -466,11 +468,11 @@ function ActiveJobWorkspaceContent() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900">
-                    {job.job_number ? `Job #${job.job_number}` : job.title}
+                    {job.job_number ? `Job ${String(job.job_number || '').trim().replace(/^#+/, '#')}` : job.title}
                   </h1>
                   {job.title &&
                     job.job_number &&
-                    job.title !== `Job #${job.job_number}` && (
+                    job.title.replace(/^Job\s*#*/i, '').trim().toLowerCase() !== String(job.job_number || '').replace(/^#+/, '').trim().toLowerCase() && (
                       <p className="text-xs font-bold text-slate-600">{job.title}</p>
                     )}
                 </div>
@@ -567,7 +569,7 @@ function ActiveJobWorkspaceContent() {
               <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
                 <div>
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">
-                    {job.job_number ? `Job #${job.job_number}` : job.title}
+                    {job.job_number ? `Job ${String(job.job_number || '').trim().replace(/^#+/, '#')}` : job.title}
                   </span>
                   <h3 className="text-base font-extrabold">
                     Out-of-Town Per Diem &amp; Travel Waiver
@@ -648,8 +650,8 @@ function ActiveJobWorkspaceContent() {
           </div>
         )}
 
-        {/* 3-Tab Mobile Field Switcher */}
-        <nav className={reportStyles.tabBar}>
+        {/* 4-Tab Mobile Field Switcher */}
+        <nav className={"grid gap-1.5 bg-slate-200/80 p-1.5 rounded-xl grid-cols-2 sm:grid-cols-4"}>
           <button
             type="button"
             onClick={() => setActiveTab('daily')}
@@ -678,7 +680,21 @@ function ActiveJobWorkspaceContent() {
             <Camera className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>Photos &amp; RFIs</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('folder')}
+            className={
+              activeTab === 'folder' ? reportStyles.tabBtnActive : reportStyles.tabBtnIdle
+            }
+          >
+            <FolderOpen className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>Job Folder</span>
+          </button>
         </nav>
+
+        {/* Tab 4: Released Blueprints & Job Folder */}
+        {activeTab === 'folder' && <JobSharedFolderTab jobId={job.id} />}
 
         {/* Tab 1: Daily Unit Report */}
         {activeTab === 'daily' && (
