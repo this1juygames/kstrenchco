@@ -183,7 +183,27 @@ function ActiveJobWorkspaceContent() {
       .eq('profile_id', user.id)
       .maybeSingle()
 
-    if (!isAdmin && typedJob.assigned_org_id !== currentOrgId && !crewAssign) {
+    let inActiveCrewDay = false
+    if (!isAdmin && !crewAssign && typedJob.assigned_org_id !== currentOrgId) {
+      const { data: workerRow } = await supabase
+        .from('in_house_workers')
+        .select('id')
+        .eq('profile_id', user.id)
+        .maybeSingle()
+
+      if (workerRow?.id) {
+        const { data: dayMembers } = await supabase
+          .from('job_crew_day_members')
+          .select('id, job_crew_days!inner(job_id)')
+          .eq('worker_id', workerRow.id)
+          .eq('job_crew_days.job_id', jobId)
+          .is('released_at', null)
+          .limit(1)
+        inActiveCrewDay = (dayMembers?.length || 0) > 0
+      }
+    }
+
+    if (!isAdmin && typedJob.assigned_org_id !== currentOrgId && !crewAssign && !inActiveCrewDay) {
       router.push('/dashboard/jobs')
       return
     }
