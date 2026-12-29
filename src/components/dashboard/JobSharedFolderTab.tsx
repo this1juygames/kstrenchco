@@ -36,6 +36,8 @@ interface JobSharedFolderTabProps {
   canUpdateShare?: (share: JobPacketShare) => boolean
   onUpdateShare?: (share: JobPacketShare) => void
   onRevokeShare?: (share: JobPacketShare) => Promise<void> | void
+  dailyReports?: Array<{ id: string; work_date?: string | null; report_date?: string | null; created_at: string; status?: string | null; crew_name?: string | null; summary?: string | null; notes?: string | null }>
+  onOpenDailyReport?: (reportId: string) => void
   onRefresh?: () => Promise<void> | void
   busyShareId?: string | null
 }
@@ -96,6 +98,8 @@ export default function JobSharedFolderTab({
   canUpdateShare,
   onUpdateShare,
   onRevokeShare,
+  dailyReports = [],
+  onOpenDailyReport,
   onRefresh,
   busyShareId = null,
 }: JobSharedFolderTabProps) {
@@ -384,6 +388,54 @@ export default function JobSharedFolderTab({
         target={viewerTarget}
         onClose={() => setViewerTarget(null)}
       />
+
+      {!isAdminView && (
+        <div className="mt-5 rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50/80">
+            <div className="flex items-center gap-2">
+              <FileText className="w-4 h-4 text-[#1560BD]" />
+              <h3 className="text-sm font-bold text-slate-900">Submitted Daily Reports</h3>
+            </div>
+            <span className="inline-flex items-center justify-center rounded-full bg-slate-200 text-slate-700 px-2 py-0.5 text-[11px] font-bold">
+              {dailyReports.length}
+            </span>
+          </div>
+          {dailyReports.length === 0 ? (
+            <p className="px-4 py-4 text-xs text-slate-500">
+              No daily reports submitted for this job yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {dailyReports.map((r) => {
+                const dateLabel = r.work_date || r.report_date || new Date(r.created_at).toLocaleDateString()
+                return (
+                  <li key={r.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        Daily Report — {dateLabel}
+                      </p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {r.status || "Submitted"}
+                        {r.crew_name ? ` · ${r.crew_name}` : ""}
+                      </p>
+                    </div>
+                    {onOpenDailyReport && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDailyReport(r.id)}
+                        className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>View</span>
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   )
 }

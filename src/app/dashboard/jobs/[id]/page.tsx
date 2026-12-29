@@ -714,7 +714,13 @@ function ActiveJobWorkspaceContent() {
         </nav>
 
         {/* Tab 4: Released Blueprints & Job Folder */}
-        {activeTab === 'folder' && <JobSharedFolderTab jobId={job.id} />}
+        {activeTab === 'folder' && (
+          <JobSharedFolderTab
+            jobId={job.id}
+            dailyReports={dailyReports}
+            onOpenDailyReport={() => setActiveTab('daily')}
+          />
+        )}
 
         {/* Tab 1: Daily Unit Report */}
         {activeTab === 'daily' && (
