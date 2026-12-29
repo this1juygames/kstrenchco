@@ -44,7 +44,7 @@ export default function AdminInHouseTeamPage() {
   const supabase = useMemo(() => createClient(), [])
 
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<'roster' | 'dispatch' | 'payroll'>('roster')
+  const [activeTab, setActiveTab] = useState<'roster' | 'dispatch' | 'payroll' | 'roles'>('roster')
   const [canViewPayroll, setCanViewPayroll] = useState(false)
   const [switcherRefreshKey, setSwitcherRefreshKey] = useState(0)
   const [scheduleWorkerId, setScheduleWorkerId] = useState<string | null>(null)
@@ -265,6 +265,16 @@ export default function AdminInHouseTeamPage() {
               <span>Direct Deposit Vault (Kathy &amp; Kyle)</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('roles')}
+            className={`${styles.tabBase} ${
+              activeTab === 'roles' ? styles.tabActive : styles.tabIdle
+            }`}
+          >
+            <span>Portal Roles</span>
+          </button>
         </div>
 
         {loading ? (
@@ -303,9 +313,6 @@ export default function AdminInHouseTeamPage() {
         ) : (
           <DirectDepositPayrollPanel />
         )}
-              <div className="pt-4">
-          <KathyMasterControlPanel />
-        </div>
       </main>
     </div>
   )

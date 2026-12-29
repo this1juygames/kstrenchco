@@ -27,7 +27,7 @@ import {
 
 const styles = {
   shell:
-    'bg-[rgb(255,255,255)] border border-[#fffb00] rounded-2xl shadow-[0_6px_22px_rgba(30,58,95,0.06)] overflow-hidden',
+    'bg-[rgb(255,255,255)] border border-slate-200 rounded-2xl shadow-[0_6px_22px_rgba(30,58,95,0.06)] overflow-hidden',
   toggleBtn:
     'w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F2F6FA]/70 transition cursor-pointer',
   body: 'px-4 pb-4 pt-3 border-t border-[#E6EEF6] space-y-4',
@@ -414,7 +414,7 @@ export default function QuickCrewJobSwitcher({
                               {m.crew_role ? ` (${m.crew_role})` : ''}
                             </p>
                             {isAbsent && (
-                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">
+                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-100 text-[#1E40AF] border border-slate-200 text-[10px] font-extrabold">
                                 {m.attendance_status}
                               </span>
                             )}

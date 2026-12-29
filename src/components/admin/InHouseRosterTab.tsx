@@ -55,7 +55,7 @@ const styles = {
   input:
     'w-full min-h-[44px] px-3 py-2 bg-[#F2F6FA] border border-[#D6E2EE] rounded-xl text-xs sm:text-sm text-[#1E3A5F] placeholder-[#1E3A5F]/40 focus:outline-none focus:border-[#1560BD] focus:bg-white transition',
   primaryBtn:
-    'min-h-[42px] px-4 py-2 rounded-xl bg-[#1560BD] hover:bg-[#10468C] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer disabled:opacity-50',
+    'min-h-[42px] px-4 py-2 rounded-xl bg-[#1560BD] hover:bg-[#10468C] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-50',
   secondaryBtn:
     'min-h-[42px] px-4 py-2 rounded-xl bg-[#F2F6FA] hover:bg-[#E6EEF6] border border-[#D6E2EE] text-[#1560BD] text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50',
   modalOverlay:
@@ -730,7 +730,7 @@ export default function InHouseRosterTab({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {visibleWorkers.map((w) => {
             const addr = formatWorkerAddress(w)
             const myCrews = workerCrewsMap.get(w.id) || []
