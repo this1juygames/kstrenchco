@@ -611,7 +611,8 @@ export default function InHouseRosterTab({
 
   const visibleWorkers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
-    return workers.filter((w) => {
+    return workers
+      .filter((w) => {
       if (!w.is_active) return false
       if (roleFilter === 'UNASSIGNED' && w.role_title) return false
       if (roleFilter !== 'ALL' && roleFilter !== 'UNASSIGNED' && w.role_title !== roleFilter) {
@@ -642,6 +643,11 @@ export default function InHouseRosterTab({
         paidByBlob.includes(q)
       )
     })
+      .sort((a, b) => {
+        const firstCmp = (a.first_name || '').localeCompare(b.first_name || '', undefined, { sensitivity: 'base' })
+        if (firstCmp !== 0) return firstCmp
+        return (a.last_name || '').localeCompare(b.last_name || '', undefined, { sensitivity: 'base' })
+      })
   }, [workers, searchQuery, roleFilter, crewFilter, loginFilter, showInactive, workerCrewsMap, canViewPayroll, payRates])
 
   const editingRateHistory = useMemo(() => {
@@ -1622,6 +1628,11 @@ export default function InHouseRosterTab({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {workers
               .filter((w) => !w.is_active)
+              .sort((a, b) => {
+                const firstCmp = (a.first_name || '').localeCompare(b.first_name || '', undefined, { sensitivity: 'base' })
+                if (firstCmp !== 0) return firstCmp
+                return (a.last_name || '').localeCompare(b.last_name || '', undefined, { sensitivity: 'base' })
+              })
               .map((w) => {
                 const info = getTerminationInfo(w.notes)
                 return (
