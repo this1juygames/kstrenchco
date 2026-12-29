@@ -375,7 +375,7 @@ function ActiveJobWorkspaceContent() {
     }
   }
 
-  if (loading || !job || !orgId || !userId) {
+  if (loading || !job || !userId) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
         Loading Field Job Workspace...
@@ -700,7 +700,7 @@ function ActiveJobWorkspaceContent() {
         {activeTab === 'daily' && (
           <DailyUnitReportForm
             job={job}
-            orgId={orgId}
+            orgId={orgId || job.assigned_org_id || ''}
             userId={userId}
             crewType={crewType}
             existingReports={dailyReports}
@@ -717,7 +717,7 @@ function ActiveJobWorkspaceContent() {
         {activeTab === 'damage' && (
           <DamageReportForm
             job={job}
-            orgId={orgId}
+            orgId={orgId || job.assigned_org_id || ''}
             userId={userId}
             crewType={crewType}
             existingReports={damageReports}
