@@ -193,19 +193,19 @@ function getCollapsedPillTone(status: string | null | undefined): {
   const norm = normalizeJobStatus(status)
   if (norm === 'Open') {
     return {
-      pillBg: 'bg-[#0284C7] hover:bg-[#0369A1]',
+      pillBg: 'bg-[#1560BD] hover:bg-[#104C97]',
       badge: 'bg-white/20 text-white border-white/40',
       dot: 'bg-white',
-      subtext: 'text-sky-50/90',
+      subtext: 'text-blue-50/90',
       chevronBtn: 'bg-white/20 border-white/40 text-white hover:bg-white/30',
     }
   }
   if (norm === 'In_Progress') {
     return {
-      pillBg: 'bg-[#4F46E5] hover:bg-[#4338CA]',
+      pillBg: 'bg-[#EA580C] hover:bg-[#C2410C]',
       badge: 'bg-white/20 text-white border-white/40',
       dot: 'bg-white',
-      subtext: 'text-indigo-50/90',
+      subtext: 'text-orange-50/90',
       chevronBtn: 'bg-white/20 border-white/40 text-white hover:bg-white/30',
     }
   }
