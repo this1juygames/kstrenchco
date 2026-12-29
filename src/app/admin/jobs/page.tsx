@@ -193,28 +193,28 @@ function getCollapsedPillTone(status: string | null | undefined): {
   const norm = normalizeJobStatus(status)
   if (norm === 'Open') {
     return {
-      pillBg: 'bg-[#1560BD] hover:bg-[#104C97]',
-      badge: 'bg-white/20 text-white border-white/40',
-      dot: 'bg-white',
-      subtext: 'text-blue-50/90',
-      chevronBtn: 'bg-white/20 border-white/40 text-white hover:bg-white/30',
+      pillBg: 'bg-[#E3F2FD] hover:bg-[#D0E8FC]',
+      badge: 'bg-white/70 text-slate-900 border-[#90CAF9]',
+      dot: 'bg-slate-900',
+      subtext: 'text-slate-700',
+      chevronBtn: 'bg-white/70 border-[#90CAF9] text-slate-900 hover:bg-white',
     }
   }
   if (norm === 'In_Progress') {
     return {
-      pillBg: 'bg-[#EA580C] hover:bg-[#C2410C]',
-      badge: 'bg-white/20 text-white border-white/40',
-      dot: 'bg-white',
-      subtext: 'text-orange-50/90',
-      chevronBtn: 'bg-white/20 border-white/40 text-white hover:bg-white/30',
+      pillBg: 'bg-[#90CAF9] hover:bg-[#7BBDF7]',
+      badge: 'bg-white/60 text-slate-900 border-slate-900/20',
+      dot: 'bg-slate-900',
+      subtext: 'text-slate-800',
+      chevronBtn: 'bg-white/60 border-slate-900/20 text-slate-900 hover:bg-white/80',
     }
   }
   return {
-    pillBg: 'bg-[#059669] hover:bg-[#047857]',
-    badge: 'bg-white/20 text-white border-white/40',
-    dot: 'bg-white',
-    subtext: 'text-emerald-50/90',
-    chevronBtn: 'bg-white/20 border-white/40 text-white hover:bg-white/30',
+    pillBg: 'bg-[#15D8B3] hover:bg-[#12C2A1]',
+    badge: 'bg-white/50 text-slate-900 border-slate-900/20',
+    dot: 'bg-slate-900',
+    subtext: 'text-slate-800',
+    chevronBtn: 'bg-white/50 border-slate-900/20 text-slate-900 hover:bg-white/75',
   }
 }
 
