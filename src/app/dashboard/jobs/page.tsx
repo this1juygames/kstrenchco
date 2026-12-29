@@ -125,7 +125,7 @@ export default function SubcontractorJobsPage() {
   const [assignedJobs, setAssignedJobs] = useState<AssignedJob[]>([])
   const [myBids, setMyBids] = useState<SubBid[]>([])
   const [loading, setLoading] = useState(true)
-  const [isInHouse, setIsInHouse] = useState(false)
+  const [isInHouse, setIsInHouse] = useState(true)
 
   const router = useRouter()
   const supabase = createClient()
@@ -152,8 +152,10 @@ export default function SubcontractorJobsPage() {
         return
       }
 
-      if (profile?.org_id) {
-        setIsInHouse(false)
+      const userIsInHouse = profile?.role === 'Field_Crew' || profile?.role === 'In_House' || !profile?.org_id
+      setIsInHouse(userIsInHouse)
+
+      if (!userIsInHouse && profile?.org_id) {
         const [jobsRes, bidsRes] = await Promise.all([
           supabase
             .from('jobs')
@@ -174,7 +176,6 @@ export default function SubcontractorJobsPage() {
         if (jobsRes.data) setAssignedJobs(jobsRes.data as AssignedJob[])
         if (bidsRes.data) setMyBids(bidsRes.data as unknown as SubBid[])
       } else {
-        setIsInHouse(true)
         const assignedIds = new Set<string>()
         const [{ data: jcaRows }, { data: workerRow }] = await Promise.all([
           supabase
