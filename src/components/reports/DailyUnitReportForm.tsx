@@ -12,16 +12,14 @@ import {
   GalleryItem,
   getDayOfWeekFromDate,
 } from './types'
-import {
-  FileSpreadsheet,
+import {FileSpreadsheet,
   Plus,
   Trash2,
   Camera,
   Image as ImageIcon,
   ChevronDown,
   FileText,
-  CheckCircle2,
-} from 'lucide-react'
+  CheckCircle2, ChevronRight } from "lucide-react"
 
 interface DailyUnitReportFormProps {
   job: JobHeaderContext
@@ -80,6 +78,14 @@ export default function DailyUnitReportForm({
   // Sign-off & submission
   const [supervisorSignature, setSupervisorSignature] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [openSections, setOpenSections] = useState<{
+    header: boolean
+    units: boolean
+    crew: boolean
+    photos: boolean
+  }>({ header: false, units: true, crew: false, photos: false })
+  const toggleSection = (key: "header" | "units" | "crew" | "photos") =>
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }))
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
   const handleDateChange = (nextDate: string) => {
@@ -182,7 +188,7 @@ export default function DailyUnitReportForm({
 
     const { error } = await supabase.from('daily_reports').insert({
       job_id: job.id,
-      org_id: orgId,
+      org_id: orgId && orgId.trim() ? orgId.trim() : null,
       submitted_by: userId,
       crew_type: crewType,
       contract_name: contractName.trim() || null,
@@ -236,7 +242,7 @@ export default function DailyUnitReportForm({
           <div>
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
               <FileSpreadsheet className="w-5 h-5 text-blue-600" />
-              <span>KS Trenchco Daily Unit Report</span>
+              <span>JOB Data Sheet • Daily Report</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Job header details auto-fill below. Log units, crew hours, and site photos.
@@ -245,6 +251,27 @@ export default function DailyUnitReportForm({
           <span className={reportStyles.autoBadge}>Auto-Filled Job Header</span>
         </div>
 
+        {/* Accordion: Section 1 - Job Header & Date */}
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => toggleSection("header")}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-slate-50 hover:bg-slate-100 transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900">1. Job Header &amp; Date</p>
+              <p className="text-xs text-slate-500 truncate">
+                {contractName || "Contract"} • {workDate || "Select date"} • {foremanName || "Foreman"}
+              </p>
+            </div>
+            {openSections.header ? (
+              <ChevronDown className="w-5 h-5 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
+            )}
+          </button>
+          {openSections.header && (
+            <div className="p-4 space-y-4">
         {/* 1. Auto-Filled Job Header */}
         <div className={reportStyles.autoHeaderBox}>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -339,7 +366,7 @@ export default function DailyUnitReportForm({
           <div>
             <label className={reportStyles.label}>Work Date</label>
             <input
-              type="date"
+              type="date" style={{ WebkitAppearance: "none", maxWidth: "100%", minWidth: 0 }}
               required
               value={workDate}
               onChange={(e) => handleDateChange(e.target.value)}
@@ -367,7 +394,7 @@ export default function DailyUnitReportForm({
             />
           </div>
           <div>
-            <label className={reportStyles.label}>KS Trenchco Crew #</label>
+            <label className={reportStyles.label}>JOB Data Sheet</label>
             <input
               type="text"
               value={crewNumber}
@@ -388,6 +415,29 @@ export default function DailyUnitReportForm({
           </div>
         </div>
 
+            </div>
+          )}
+        </div>
+
+        {/* Accordion: Section 2 - Production Units & Reels */}
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => toggleSection("units")}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-blue-50/70 hover:bg-blue-50 transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900">2. Production Units &amp; Reels</p>
+              <p className="text-xs text-slate-600">{unitRows.length} row(s)</p>
+            </div>
+            {openSections.units ? (
+              <ChevronDown className="w-5 h-5 text-[#1560BD] shrink-0" />
+            ) : (
+              <ChevronRight className="w-5 h-5 text-[#1560BD] shrink-0" />
+            )}
+          </button>
+          {openSections.units && (
+            <div className="p-4 space-y-4">
         {/* 3. Unit / Material Log Rows */}
         <div className={reportStyles.sectionDivider}>
           <div className="flex items-center justify-between">
@@ -504,6 +554,29 @@ export default function DailyUnitReportForm({
           </button>
         </div>
 
+            </div>
+          )}
+        </div>
+
+        {/* Accordion: Section 3 - Crew Time & Employee Signatures */}
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => toggleSection("crew")}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-slate-50 hover:bg-slate-100 transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900">3. Crew Time &amp; Employee Signatures</p>
+              <p className="text-xs text-slate-500">{employeeRows.length} crew member(s)</p>
+            </div>
+            {openSections.crew ? (
+              <ChevronDown className="w-5 h-5 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
+            )}
+          </button>
+          {openSections.crew && (
+            <div className="p-4 space-y-4">
         {/* 4. Employee Time & Signature Rows */}
         <div className={reportStyles.sectionDivider}>
           <div className="flex items-center justify-between">
@@ -541,7 +614,7 @@ export default function DailyUnitReportForm({
                   <div>
                     <label className={reportStyles.label}>START</label>
                     <input
-                      type="time"
+                      type="time" style={{ WebkitAppearance: "none", maxWidth: "100%", minWidth: 0 }}
                       value={emp.start_time}
                       onChange={(e) => updateEmployeeRow(idx, 'start_time', e.target.value)}
                       className={reportStyles.input}
@@ -550,7 +623,7 @@ export default function DailyUnitReportForm({
                   <div>
                     <label className={reportStyles.label}>STOP</label>
                     <input
-                      type="time"
+                      type="time" style={{ WebkitAppearance: "none", maxWidth: "100%", minWidth: 0 }}
                       value={emp.stop_time}
                       onChange={(e) => updateEmployeeRow(idx, 'stop_time', e.target.value)}
                       className={reportStyles.input}
@@ -586,6 +659,29 @@ export default function DailyUnitReportForm({
           </button>
         </div>
 
+            </div>
+          )}
+        </div>
+
+        {/* Accordion: Section 4 - Daily Site Photos & Supervisor Sign-Off */}
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => toggleSection("photos")}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-slate-50 hover:bg-slate-100 transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900">4. Daily Site Photos &amp; Sign-Off</p>
+              <p className="text-xs text-slate-500">Attach photos, sign, and submit</p>
+            </div>
+            {openSections.photos ? (
+              <ChevronDown className="w-5 h-5 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
+            )}
+          </button>
+          {openSections.photos && (
+            <div className="p-4 space-y-4">
         {/* 5. Daily Field Photos Uploader */}
         <div className={reportStyles.sectionDivider}>
           <h3 className={reportStyles.sectionHeading}>
@@ -671,6 +767,9 @@ export default function DailyUnitReportForm({
               {submitting ? 'Saving & Generating PDF...' : 'Submit Daily Unit Report & Save PDF'}
             </span>
           </button>
+        </div>
+            </div>
+          )}
         </div>
       </form>
 
