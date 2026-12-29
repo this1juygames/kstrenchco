@@ -144,6 +144,42 @@ export default function AdminDashboardPage() {
     useState<DailyReportRecord | null>(null)
   const [selectedDamage, setSelectedDamage] =
     useState<DamageReportRecord | null>(null)
+
+  const [markingReviewId, setMarkingReviewId] = useState<string | null>(null)
+
+  const unreviewedDailies = useMemo(
+    () => dailyReports.filter((r) => !(r as DailyReportRecord & { reviewed_at?: string | null }).reviewed_at),
+    [dailyReports]
+  )
+  const unreviewedDamages = useMemo(
+    () => damageReports.filter((r) => !(r as DamageReportRecord & { reviewed_at?: string | null }).reviewed_at),
+    [damageReports]
+  )
+
+  const handleMarkReportReviewed = async (
+    table: 'daily_reports' | 'damage_reports',
+    id: string
+  ) => {
+    setMarkingReviewId(id)
+    const nowIso = new Date().toISOString()
+    const supabase = createClient()
+    const { error } = await supabase
+      .from(table)
+      .update({ reviewed_at: nowIso })
+      .eq('id', id)
+    if (!error) {
+      if (table === 'daily_reports') {
+        setDailyReports((prev) =>
+          prev.map((r) => (r.id === id ? ({ ...r, reviewed_at: nowIso } as DailyReportRecord) : r))
+        )
+      } else {
+        setDamageReports((prev) =>
+          prev.map((r) => (r.id === id ? ({ ...r, reviewed_at: nowIso } as DamageReportRecord) : r))
+        )
+      }
+    }
+    setMarkingReviewId(null)
+  }
   const [markingPaidId, setMarkingPaidId] = useState<string | null>(null)
 
   const loadDashboard = useCallback(async () => {
@@ -587,11 +623,11 @@ export default function AdminDashboardPage() {
                           className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
                         >
                           <div className="min-w-0">
-                            <p className="text-xs font-extrabold text-slate-900 truncate">
+                            <p className="text-sm font-extrabold text-slate-900 truncate">
                               {j.job_number ? `${String(j.job_number).trim().replace(/^#+/, '#')} — ` : ''}
                               {j.title}
                             </p>
-                            <p className="text-[11px] text-slate-500 truncate">
+                            <p className="text-xs text-slate-500 truncate mt-0.5">
                               {j.assigned_org_id
                                 ? orgsById[j.assigned_org_id]?.name || 'Assigned'
                                 : 'Unassigned'}
@@ -983,7 +1019,7 @@ export default function AdminDashboardPage() {
               Field Reports
             </span>
             <span className="text-xl font-extrabold">
-              {dailyReports.length + damageReports.length} Total
+              {unreviewedDailies.length + unreviewedDamages.length} Unreviewed
             </span>
             <span
               className={`text-[11px] font-semibold ${
@@ -1443,17 +1479,20 @@ export default function AdminDashboardPage() {
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    {panelDailies.map((r) => {
+                    {panelDailies.filter((r) => !(r as DailyReportRecord & { reviewed_at?: string | null }).reviewed_at).map((r) => {
                       const org = orgsById[r.org_id]
                       const job = jobsById[r.job_id]
                       const inHouse = isInHouseReport(r.crew_type, org)
                       return (
-                        <button
+                        <div
                           key={r.id}
-                          type="button"
-                          onClick={() => setSelectedDaily(r)}
-                          className="text-left rounded-xl border border-slate-200 hover:border-[#1560BD] bg-slate-50/60 p-3 flex items-center justify-between gap-2 transition"
+                          className="rounded-xl border border-slate-200 hover:border-[#1560BD] bg-slate-50/70 p-4 sm:p-5 flex items-center justify-between gap-3 transition"
                         >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDaily(r)}
+                            className="flex-1 min-w-0 text-left flex items-center justify-between gap-3"
+                          >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
                               <span
@@ -1483,7 +1522,18 @@ export default function AdminDashboardPage() {
                             </p>
                           </div>
                           <FileText className="w-4 h-4 text-slate-400 shrink-0" />
-                        </button>
+                          </button>
+                          <button
+                            type="button"
+                            title="Mark Reviewed (move to Global Reports)"
+                            aria-label="Mark daily report reviewed"
+                            disabled={markingReviewId === r.id}
+                            onClick={() => handleMarkReportReviewed('daily_reports', r.id)}
+                            className="shrink-0 w-9 h-9 rounded-full border border-emerald-200 bg-white hover:bg-emerald-50 text-emerald-600 flex items-center justify-center transition disabled:opacity-40"
+                          >
+                            <CheckCircle2 className="w-5 h-5" />
+                          </button>
+                        </div>
                       )
                     })}
                   </div>
@@ -1494,17 +1544,20 @@ export default function AdminDashboardPage() {
                 </p>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {panelDamages.map((r) => {
+                  {panelDamages.filter((r) => !(r as DamageReportRecord & { reviewed_at?: string | null }).reviewed_at).map((r) => {
                     const org = orgsById[r.org_id]
                     const job = jobsById[r.job_id]
                     const inHouse = isInHouseReport(r.crew_type, org)
                     return (
-                      <button
+                      <div
                         key={r.id}
-                        type="button"
-                        onClick={() => setSelectedDamage(r)}
-                        className="text-left rounded-xl border border-red-200 hover:border-red-400 bg-red-50/40 p-3 flex items-center justify-between gap-2 transition"
+                        className="rounded-xl border border-red-200 hover:border-red-400 bg-red-50/50 p-4 sm:p-5 flex items-center justify-between gap-3 transition"
                       >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDamage(r)}
+                          className="flex-1 min-w-0 text-left flex items-center justify-between gap-3"
+                        >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
                             <span
@@ -1531,7 +1584,18 @@ export default function AdminDashboardPage() {
                           </p>
                         </div>
                         <FileText className="w-4 h-4 text-red-400 shrink-0" />
-                      </button>
+                        </button>
+                        <button
+                          type="button"
+                          title="Mark Reviewed (move to Global Reports)"
+                          aria-label="Mark damage report reviewed"
+                          disabled={markingReviewId === r.id}
+                          onClick={() => handleMarkReportReviewed('damage_reports', r.id)}
+                          className="shrink-0 w-9 h-9 rounded-full border border-emerald-200 bg-white hover:bg-emerald-50 text-emerald-600 flex items-center justify-center transition disabled:opacity-40"
+                        >
+                          <CheckCircle2 className="w-5 h-5" />
+                        </button>
+                      </div>
                     )
                   })}
                 </div>
