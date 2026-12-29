@@ -254,7 +254,7 @@ export default function QuickCrewJobSwitcher({
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <ArrowRightLeft className="w-4 h-4 text-[#1560BD] shrink-0" />
           <span className="text-xs sm:text-sm font-extrabold text-[#1E3A5F]">
-            Quick Move One Worker
+            <span className="text-sm sm:text-base font-extrabold text-slate-900">Quick Move One Worker</span>
           </span>
           <span className="px-2 py-0.5 rounded-full bg-[#F2F6FA] border border-[#D6E2EE] text-[10px] font-extrabold text-[#1560BD]">
             {dayMembers.length} assigned{workDate ? ` • ${workDate}` : ''}
@@ -367,7 +367,7 @@ export default function QuickCrewJobSwitcher({
                   </button>
                 </div>
 
-                <div className="sm:col-span-2 lg:col-span-12 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="sm:col-span-2 lg:col-span-12 flex flex-wrap items-center justify-center gap-3 text-center pt-0.5">
                   <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E3A5F] cursor-pointer">
                     <input
                       type="checkbox"

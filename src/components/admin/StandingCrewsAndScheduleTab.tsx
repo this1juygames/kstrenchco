@@ -47,7 +47,7 @@ import {
 
 const styles = {
   panel:
-    'bg-[rgb(255,255,255)] border border-[#fffb00] rounded-2xl p-4 sm:p-5 shadow-[0_8px_30px_rgba(30,58,95,0.08)] space-y-4',
+    'bg-[rgb(255,255,255)] border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-[0_8px_30px_rgba(30,58,95,0.08)] space-y-4',
   assignBox:
     'rounded-xl bg-[#F2F6FA] border border-[#D6E2EE] p-3.5 space-y-3',
   label: 'block text-[11px] font-bold uppercase tracking-wide text-[#1E3A5F] mb-1',
@@ -904,7 +904,7 @@ export default function StandingCrewsAndScheduleTab({
                 value={crewSearch}
                 onChange={(e) => setCrewSearch(e.target.value)}
                 placeholder="Search crews by crew name, Foreman, helper, or assigned job..."
-                className="w-full min-h-[44px] pl-10 pr-3 py-2 bg-[rgb(255,255,255)] border border-[#fffb00] rounded-2xl text-xs sm:text-sm font-semibold text-[#1E3A5F] placeholder-[#1E3A5F]/45 shadow-[0_6px_22px_rgba(30,58,95,0.05)] focus:outline-none focus:border-[#1560BD]"
+                className="w-full min-h-[44px] pl-10 pr-3 py-2 bg-[rgb(255,255,255)] border border-slate-200 rounded-2xl text-xs sm:text-sm font-semibold text-[#1E3A5F] placeholder-[#1E3A5F]/45 shadow-[0_6px_22px_rgba(30,58,95,0.05)] focus:outline-none focus:border-[#1560BD]"
               />
             </div>
           )}
@@ -990,7 +990,7 @@ export default function StandingCrewsAndScheduleTab({
                           Crew Rate: {formatMoney(combinedRate)}/hr
                         </span>
                         {missingRates > 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-extrabold">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-slate-200 text-amber-900 text-[10px] font-extrabold">
                             {missingRates} rate{missingRates === 1 ? '' : 's'} not set
                           </span>
                         )}
@@ -1420,7 +1420,7 @@ export default function StandingCrewsAndScheduleTab({
                   type="button"
                   disabled={!selectedJobId || !selectedDate}
                   onClick={() => handleUpdateDayStatus('Weather Delay')}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-slate-200 text-amber-950 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <CloudRain className="w-4 h-4" />
                   <span>Weather Delay</span>
@@ -1482,7 +1482,7 @@ export default function StandingCrewsAndScheduleTab({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {activeJobDay?.day_status === 'Weather Delay' && (
-                  <span className="px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-950 text-xs font-extrabold flex items-center gap-1">
+                  <span className="px-3 py-1 rounded-full bg-amber-100 border border-slate-200 text-amber-950 text-xs font-extrabold flex items-center gap-1">
                     <CloudRain className="w-3.5 h-3.5" />
                     Weather Delay
                   </span>
@@ -1546,7 +1546,7 @@ export default function StandingCrewsAndScheduleTab({
                       key={m.id}
                       className={`p-3.5 rounded-xl border space-y-2.5 ${
                         isAbsent
-                          ? 'bg-amber-50/60 border-amber-300'
+                          ? 'bg-amber-50/60 border-slate-200'
                           : isLead
                           ? 'bg-[#E6F0FC] border-[#1560BD]/40'
                           : 'bg-[#F2F6FA] border-[#D6E2EE]'

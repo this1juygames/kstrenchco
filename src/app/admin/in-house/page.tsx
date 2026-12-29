@@ -313,6 +313,7 @@ export default function AdminInHouseTeamPage() {
         ) : (
           <DirectDepositPayrollPanel />
         )}
+              {activeTab === 'roles' && <KathyMasterControlPanel />}
       </main>
     </div>
   )
