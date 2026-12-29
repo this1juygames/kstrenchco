@@ -376,6 +376,10 @@ export default function AdminJobsPage() {
   const [expandedCrewKeys, setExpandedCrewKeys] = useState<Record<string, boolean>>({})
   const [statusDrafts, setStatusDrafts] = useState<Record<string, 'Open' | 'In_Progress' | 'Completed'>>({})
   const [openStatusMenuJobId, setOpenStatusMenuJobId] = useState<string | null>(null)
+  const [deleteTargetJob, setDeleteTargetJob] = useState<JobRecord | null>(null)
+  const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  const [deletingJob, setDeletingJob] = useState(false)
+  const [deleteJobError, setDeleteJobError] = useState<string | null>(null)
   const [openFilterStatusMenu, setOpenFilterStatusMenu] = useState(false)
 
   useEffect(() => {
@@ -952,6 +956,23 @@ export default function AdminJobsPage() {
 
   const router = useRouter()
   const supabase = createClient()
+
+  const handleDeleteJob = async () => {
+    if (!deleteTargetJob) return
+    if (deleteConfirmText.trim().toUpperCase() !== 'CONFIRM') return
+    setDeletingJob(true)
+    setDeleteJobError(null)
+    const { error } = await supabase.from('jobs').delete().eq('id', deleteTargetJob.id)
+    if (error) {
+      setDeleteJobError(error.message || 'Failed to delete job.')
+      setDeletingJob(false)
+      return
+    }
+    setDeletingJob(false)
+    setDeleteTargetJob(null)
+    setDeleteConfirmText('')
+    await loadJobsData()
+  }
 
   const loadJobsData = useCallback(async () => {
     const [jobsRes, orgsRes, bidsRes, msgsRes, dailyRes, damageRes, waiversRes, sharesRes] = await Promise.all([
@@ -2580,6 +2601,22 @@ export default function AdminJobsPage() {
                       </div>
                     </div>
                   )}
+                  {isExpanded && (
+                    <div className="px-4 py-3 sm:px-6 border-t border-red-100 bg-red-50/40 flex items-center justify-end rounded-b-[15px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteTargetJob(job)
+                          setDeleteConfirmText('')
+                          setDeleteJobError(null)
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Job</span>
+                      </button>
+                    </div>
+                  )}
                 </article>
               )
             })
@@ -3081,6 +3118,68 @@ export default function AdminJobsPage() {
           setPdfDamage(null)
         }}
       />
+
+      {deleteTargetJob && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-slate-900">Delete Job</h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  This will permanently delete <span className="font-bold text-slate-900">{deleteTargetJob.title}</span> and all linked records (daily reports, bids, notes, crew days, and packet shares).
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="delete-job-confirm" className="block text-xs font-bold text-slate-700">
+                Type <span className="font-mono text-red-700">CONFIRM</span> to delete this job
+              </label>
+              <input
+                id="delete-job-confirm"
+                type="text"
+                autoComplete="off"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="CONFIRM"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
+              />
+            </div>
+
+            {deleteJobError && (
+              <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                {deleteJobError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deletingJob}
+                onClick={() => {
+                  setDeleteTargetJob(null)
+                  setDeleteConfirmText('')
+                  setDeleteJobError(null)
+                }}
+                className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingJob || deleteConfirmText.trim().toUpperCase() !== 'CONFIRM'}
+                onClick={handleDeleteJob}
+                className="rounded-lg bg-red-600 hover:bg-red-700 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {deletingJob ? 'Deleting...' : 'Permanently Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
