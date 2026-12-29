@@ -125,6 +125,7 @@ export default function SubcontractorJobsPage() {
   const [assignedJobs, setAssignedJobs] = useState<AssignedJob[]>([])
   const [myBids, setMyBids] = useState<SubBid[]>([])
   const [loading, setLoading] = useState(true)
+  const [isInHouse, setIsInHouse] = useState(false)
 
   const router = useRouter()
   const supabase = createClient()
@@ -152,6 +153,7 @@ export default function SubcontractorJobsPage() {
       }
 
       if (profile?.org_id) {
+        setIsInHouse(false)
         const [jobsRes, bidsRes] = await Promise.all([
           supabase
             .from('jobs')
@@ -172,6 +174,7 @@ export default function SubcontractorJobsPage() {
         if (jobsRes.data) setAssignedJobs(jobsRes.data as AssignedJob[])
         if (bidsRes.data) setMyBids(bidsRes.data as unknown as SubBid[])
       } else {
+        setIsInHouse(true)
         const assignedIds = new Set<string>()
         const [{ data: jcaRows }, { data: workerRow }] = await Promise.all([
           supabase
@@ -324,7 +327,8 @@ export default function SubcontractorJobsPage() {
           )}
         </section>
 
-        {/* Section 2: Submitted Bids */}
+        {/* Section 2: Submitted Bids (Subcontractors only) */}
+        {!isInHouse && (
         <section className={styles.sectionCard}>
           <div className={styles.sectionHeader}>
             <h2 className={styles.sectionTitle}>
@@ -399,6 +403,7 @@ export default function SubcontractorJobsPage() {
             </div>
           )}
         </section>
+        )}
       </main>
     </div>
   )

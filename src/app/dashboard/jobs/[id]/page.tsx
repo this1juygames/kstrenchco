@@ -80,14 +80,14 @@ function ActiveJobWorkspaceContent() {
 
   useEffect(() => {
     const applyReportTab = (rep: string | null) => {
-      if (rep === 'daily' || rep === 'damage' || rep === 'overview') {
+      if (rep === 'daily' || rep === 'damage' || rep === 'overview' || rep === 'folder') {
         setActiveTab(rep)
       }
     }
     applyReportTab(new URLSearchParams(window.location.search).get('report'))
     const onMenuNav = (e: Event) => {
       const detail = (e as CustomEvent<{ path?: string; report?: string }>).detail
-      if (detail?.report === 'daily' || detail?.report === 'damage') {
+      if (detail?.report === 'daily' || detail?.report === 'damage' || detail?.report === 'overview' || detail?.report === 'folder') {
         setActiveTab(detail.report)
       }
     }
