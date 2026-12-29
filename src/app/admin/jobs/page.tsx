@@ -202,7 +202,7 @@ function getCollapsedPillTone(status: string | null | undefined): {
   }
   if (norm === 'In_Progress') {
     return {
-      pillBg: 'bg-[#3B82F6] hover:bg-[#2563EB]',
+      pillBg: 'bg-[#2563EB] hover:bg-[#1D4ED8]',
       badge: 'bg-white/20 text-white border-white/40',
       dot: 'bg-white',
       subtext: 'text-blue-50/95',
@@ -1817,18 +1817,18 @@ export default function AdminJobsPage() {
                       'w-full min-h-[78px] py-4 relative transition ' +
                       (isExpanded
                         ? 'px-14 sm:px-40 rounded-t-[15px] flex flex-col items-center justify-center gap-1 text-center '
-                        : 'pl-4 pr-12 sm:pl-8 sm:pr-16 rounded-[15px] flex flex-col sm:flex-row sm:items-center justify-center sm:justify-between gap-1.5 sm:gap-4 text-left ') +
+                        : 'pl-4 pr-12 sm:pl-8 sm:pr-16 rounded-[15px] flex flex-col sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center justify-center gap-1.5 sm:gap-4 text-left ') +
                       tone.pillBg
                     }
                   >
-                    <span className={isExpanded ? 'inline-flex flex-wrap items-center justify-center gap-2' : 'flex flex-col sm:flex-row sm:items-center sm:justify-between w-full gap-1.5 sm:gap-4'}>
+                    <span className={isExpanded ? 'inline-flex flex-wrap items-center justify-center gap-2' : 'contents'}>
                       <span className={'text-base sm:text-lg font-extrabold tracking-tight break-words min-w-0 ' + (normStatus === 'In_Progress' ? 'text-white' : 'text-slate-900')}>
                         {jobHeading}
                       </span>
                       {!isExpanded && (
                         <span
                           className={
-                            'inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 self-start sm:self-auto sm:min-w-[96px] ' +
+                            'inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 self-start sm:self-auto sm:justify-self-center sm:min-w-[104px] ' +
                             tone.badge
                           }
                         >
