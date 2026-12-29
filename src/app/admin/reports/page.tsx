@@ -331,7 +331,7 @@ export default function AdminGlobalReportsPage() {
                 onClick={() => setActiveTab('daily')}
                 className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition ${
                   activeTab === 'daily'
-                    ? 'bg-slate-950 text-amber-400 shadow-xs'
+                    ? 'bg-brand text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -435,103 +435,120 @@ export default function AdminGlobalReportsPage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {filteredDailies.map((r) => {
-                const org = orgsById[r.org_id]
-                const job = jobsById[r.job_id]
-                const inHouse = isInHouseReport(r.crew_type, org)
-                const jobNum = r.job_number || job?.job_number || '—'
-                const unitCount = Array.isArray(r.unit_rows)
-                  ? r.unit_rows.filter((u) => u?.id_code || u?.qty).length
-                  : 0
-                const photoCount = Array.isArray(r.photo_paths)
-                  ? r.photo_paths.length
-                  : 0
+            <div className="space-y-4">
+              {Array.from(
+                filteredDailies.reduce((acc, r) => {
+                  const job = jobsById[r.job_id]
+                  const rawJobNum = r.job_number || job?.job_number || "—"
+                  const jobLabel = `Job ${String(rawJobNum).trim().replace(/^#+/, "#")}${job?.title ? ` — ${job.title}` : ""}`
+                  const key = r.job_id || jobLabel
+                  if (!acc.has(key)) {
+                    acc.set(key, { key, jobLabel, reports: [] as typeof filteredDailies })
+                  }
+                  acc.get(key)!.reports.push(r)
+                  return acc
+                }, new Map<string, { key: string; jobLabel: string; reports: typeof filteredDailies }>())
+                  .values()
+              ).map((group) => (
+                <section key={group.key} className="space-y-2">
+                  {/* Light-Blue Job Group Header Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-soft border border-brand-border px-4 py-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Briefcase className="w-4 h-4 text-brand shrink-0" />
+                      <h2 className="text-sm font-extrabold text-slate-900 truncate">
+                        {group.jobLabel}
+                      </h2>
+                    </div>
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-brand-border text-[11px] font-bold text-brand-text shrink-0">
+                      {group.reports.length} {group.reports.length === 1 ? "Report" : "Reports"}
+                    </span>
+                  </div>
 
-                return (
-                  <article
-                    key={r.id}
-                    className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs flex flex-col justify-between gap-3 hover:border-amber-400 transition"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
-                              inHouse
-                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                : 'bg-amber-50 text-amber-900 border border-amber-300'
-                            }`}
-                          >
-                            {inHouse ? (
-                              <HardHat className="w-3 h-3" />
-                            ) : (
-                              <Building2 className="w-3 h-3" />
-                            )}
-                            {inHouse ? 'In-House' : 'Subcontractor'}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
-                            Job {String(jobNum || '').trim().replace(/^#+/, '#')}
-                          </span>
-                          {r.crew_number && (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
-                              Crew {r.crew_number}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] font-bold text-slate-500">
-                          {r.work_date || r.created_at.slice(0, 10)}
-                        </span>
-                      </div>
+                  {/* Full-Width Stacked Report Rows */}
+                  <div className="space-y-2">
+                    {group.reports.map((r) => {
+                      const org = orgsById[r.org_id]
+                      const inHouse = isInHouseReport(r.crew_type, org)
+                      const unitCount = Array.isArray(r.unit_rows)
+                        ? r.unit_rows.filter((u) => u?.id_code || u?.qty).length
+                        : 0
+                      const photoCount = Array.isArray(r.photo_paths)
+                        ? r.photo_paths.length
+                        : 0
 
-                      <div>
-                        <h2 className="text-sm font-extrabold text-slate-900 truncate">
-                          Crew Lead: {r.foreman_name || 'Unlisted'}
-                        </h2>
-                        <p className="text-xs text-slate-600 truncate">
-                          {org?.name || 'Unknown Company'}
-                          {job?.title ? ` • ${job.title}` : ''}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                        <span>{unitCount} unit line(s)</span>
-                        <span>{photoCount} photo(s)</span>
-                        <span
-                          className={`font-bold ${
-                            r.supervisor_signature
-                              ? 'text-emerald-700'
-                              : 'text-amber-700'
-                          }`}
+                      return (
+                        <article
+                          key={r.id}
+                          className="bg-white border border-slate-200 hover:border-brand-border rounded-xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
                         >
-                          {r.supervisor_signature
-                            ? 'Signed Off'
-                            : 'Awaiting Signature'}
-                        </span>
-                      </div>
-                    </div>
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-brand-soft border border-brand-border text-brand flex items-center justify-center shrink-0 mt-0.5">
+                              {inHouse ? (
+                                <HardHat className="w-4 h-4" />
+                              ) : (
+                                <Building2 className="w-4 h-4" />
+                              )}
+                            </div>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-extrabold text-slate-900 truncate">
+                                  Crew Lead: {r.foreman_name || "Unlisted"}
+                                </span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-brand-soft text-brand-text border border-brand-border">
+                                  {inHouse ? "In-House" : "Subcontractor"}
+                                </span>
+                                {r.crew_number && (
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                    Crew {r.crew_number}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-600 truncate">
+                                {org?.name || "Unknown Company"} • Date: {r.work_date || r.created_at.slice(0, 10)}
+                              </p>
+                            </div>
+                          </div>
 
-                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDaily(r)}
-                        className="flex-1 min-h-[38px] px-3 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-400 text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>View / Print Report</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => router.push('/admin/jobs')}
-                        className="min-h-[38px] px-3 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 transition"
-                      >
-                        <Briefcase className="w-3.5 h-3.5" />
-                        <span>Jobs</span>
-                      </button>
-                    </div>
-                  </article>
-                )
-              })}
+                          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                              <span>{unitCount} unit line(s)</span>
+                              <span>{photoCount} photo(s)</span>
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                  r.supervisor_signature
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : "bg-amber-50 text-amber-700 border border-amber-200"
+                                }`}
+                              >
+                                {r.supervisor_signature ? "Signed Off" : "Awaiting Signature"}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedDaily(r)}
+                                className="min-h-[38px] px-3.5 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                <span>View / Print Report</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => router.push("/admin/jobs")}
+                                className="min-h-[38px] px-3 rounded-lg bg-white border border-slate-200 hover:bg-brand-soft hover:border-brand-border text-slate-700 hover:text-brand-text text-xs font-bold flex items-center gap-1 transition"
+                              >
+                                <Briefcase className="w-3.5 h-3.5" />
+                                <span>Jobs</span>
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           )
         ) : filteredDamages.length === 0 ? (

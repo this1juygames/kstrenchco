@@ -1,8 +1,14 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  /* K.S. Trenchco Brand Tokens — change these 5 lines to re-theme the portal */
+  --brand-primary: #1560BD;
+  --brand-primary-hover: #104C97;
+  --brand-soft-bg: #EFF6FF;
+  --brand-soft-border: #BFDBFE;
+  --brand-soft-text: #1E40AF;
 }
 
 @theme inline {
@@ -10,6 +16,11 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-primary-hover);
+  --color-brand-soft: var(--brand-soft-bg);
+  --color-brand-border: var(--brand-soft-border);
+  --color-brand-text: var(--brand-soft-text);
 }
 
 @media (prefers-color-scheme: dark) {
