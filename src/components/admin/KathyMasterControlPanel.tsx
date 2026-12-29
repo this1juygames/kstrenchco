@@ -164,7 +164,7 @@ export default function KathyMasterControlPanel() {
         </div>
 
         <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
@@ -189,15 +189,15 @@ export default function KathyMasterControlPanel() {
                     {u.full_name || 'Unnamed User'}
                   </p>
                   {u.is_super_admin && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[10px] font-extrabold uppercase">
+                    <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E40AF] text-[10px] font-extrabold uppercase">
                       Master Control
                     </span>
                   )}
-                  <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-600 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-slate-600 text-[10px] font-bold">
                     {u.worker_classification || 'Subcontractor'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-400 truncate mt-0.5">{u.email}</p>
+                <p className="text-xs text-slate-500 truncate mt-0.5">{u.email}</p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -208,7 +208,7 @@ export default function KathyMasterControlPanel() {
                     disabled={isSelf || updatingRoleId === u.id}
                     value={u.role || 'Subcontractor'}
                     onChange={(e) => handleRoleChange(u, e.target.value)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-200 text-xs font-extrabold text-slate-900 focus:border-amber-400 disabled:opacity-60"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-slate-900 focus:border-[#BFDBFE] disabled:opacity-60"
                   >
                     <option value="Admin">Admin (Full Dispatch &amp; Compliance)</option>
                     <option value="Internal_Admin">Internal Admin</option>
@@ -221,7 +221,7 @@ export default function KathyMasterControlPanel() {
                   <button
                     type="button"
                     onClick={() => setUserToDelete(u)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600 border border-red-500/40 text-red-300 hover:text-slate-900 text-xs font-extrabold flex items-center gap-1.5 transition"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600 border border-red-200 text-red-700 hover:text-slate-900 text-xs font-extrabold flex items-center gap-1.5 transition"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete User</span>
@@ -236,7 +236,7 @@ export default function KathyMasterControlPanel() {
       {/* Centered User Deletion Confirmation Modal */}
       {userToDelete && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-white/80 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => !deleting && setUserToDelete(null)}
         >
           <div
@@ -261,7 +261,7 @@ export default function KathyMasterControlPanel() {
             <div className="p-5 space-y-4 text-xs sm:text-sm">
               <p className="text-slate-700 leading-relaxed">
                 Are you sure you want to permanently delete{' '}
-                <strong className="text-slate-950">
+                <strong className="text-[#1E40AF]">
                   {userToDelete.full_name || userToDelete.email}
                 </strong>{' '}
                 ({userToDelete.email})? This removes their login credentials, profile, and crew assignments immediately.
