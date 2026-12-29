@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono, Dancing_Script, Sansita } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono, Dancing_Script } from "next/font/google";
 import "./globals.css";
 import { FeedbackPopupProvider } from "@/components/ui/FeedbackPopupProvider";
-import next from "next";
-import { subscribe } from "diagnostics_channel";
-import { listenerCount } from "process";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,7 +21,14 @@ const dancingScript = Dancing_Script({
 
 export const metadata: Metadata = {
   title: "K.S. Trenchco Portal",
-  description: "Subcontractor onboarding, compliance vault, bidding, and field operations",
+  description:
+    "Subcontractor onboarding, compliance vault, bidding, and field operations",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -33,7 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} ${dancingScript.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 min-h-screen overflow-x-hidden">
+      <body className="flex flex-col min-h-[100dvh] w-full overflow-x-hidden bg-slate-50 text-slate-900">
         <FeedbackPopupProvider>{children}</FeedbackPopupProvider>
       </body>
     </html>

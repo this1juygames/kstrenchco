@@ -28,9 +28,9 @@ type AccountKind = 'loading' | 'admin' | 'in_house' | 'subcontractor' | 'guest'
 
 interface MenuItem {
   label: string
-  description?: string
   href: string
   icon: React.ComponentType<{ className?: string }>
+  group: 'primary' | 'secondary'
   badgeCount?: number
   match: (pathname: string, tab: string, report: string, hash: string) => boolean
 }
@@ -38,6 +38,21 @@ interface MenuItem {
 interface PortalMenuDropdownProps {
   variant?: 'dark' | 'light'
   align?: 'left' | 'right'
+}
+
+function getInitials(fullName?: string | null, email?: string | null): string {
+  const cleanName = (fullName || '').trim()
+  const nameParts = cleanName.split(/\s+/).filter(Boolean)
+  if (nameParts.length >= 2) {
+    return `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase()
+  }
+  const emailLocal = (email || '').split('@')[0].replace(/[._-]+/g, ' ').trim()
+  const emailParts = emailLocal.split(/\s+/).filter(Boolean)
+  if (emailParts.length >= 2) {
+    return `${emailParts[0][0]}${emailParts[emailParts.length - 1][0]}`.toUpperCase()
+  }
+  if (cleanName.length >= 2) return cleanName.slice(0, 2).toUpperCase()
+  return (emailLocal.slice(0, 2) || 'KS').toUpperCase()
 }
 
 export default function PortalMenuDropdown({
@@ -55,6 +70,7 @@ export default function PortalMenuDropdown({
   const [currentHash, setCurrentHash] = useState('')
   const [accountKind, setAccountKind] = useState<AccountKind>('loading')
   const [displayName, setDisplayName] = useState('')
+  const [displayEmail, setDisplayEmail] = useState('')
   const [badgeLabel, setBadgeLabel] = useState('')
   const [isKathy, setIsKathy] = useState(false)
   const [isPayrollAuth, setIsPayrollAuth] = useState(false)
@@ -130,6 +146,7 @@ export default function PortalMenuDropdown({
         setPendingSubApps(0)
         setAccountKind('guest')
         setDisplayName('Guest')
+        setDisplayEmail('')
         setBadgeLabel('Public Access')
         return
       }
@@ -144,6 +161,7 @@ export default function PortalMenuDropdown({
 
       const name = prof?.full_name || user.email || 'Account'
       setDisplayName(name)
+      setDisplayEmail(user.email || '')
 
       if (prof?.role === 'Admin' || prof?.role === 'Internal_Admin') {
         let superAdmin = Boolean(prof?.is_super_admin)
@@ -172,8 +190,8 @@ export default function PortalMenuDropdown({
           superAdmin
             ? 'Master Control'
             : payAuth
-            ? 'Payroll & Admin'
-            : 'Operations Admin'
+              ? 'Payroll & Admin'
+              : 'Operations Admin'
         )
         await loadPendingCounts()
         return
@@ -272,104 +290,104 @@ export default function PortalMenuDropdown({
   const adminItems: MenuItem[] = [
     {
       label: 'Dashboard',
-      description: 'Search, applications, KPIs & quick views',
       href: '/admin',
       icon: LayoutDashboard,
+      group: 'primary',
       badgeCount: totalPendingApps,
       match: (p) => p === '/admin',
     },
     {
       label: 'Jobs & Dispatch',
-      description: 'Active jobs, 811 tickets & crew dispatch',
       href: '/admin/jobs',
       icon: Briefcase,
+      group: 'primary',
       match: (p) => p === '/admin/jobs',
     },
     {
       label: 'Global Reports',
-      description: 'Search dailies & damage reports across crews',
       href: '/admin/reports',
       icon: ClipboardList,
+      group: 'primary',
       match: (p) => p === '/admin/reports',
     },
     {
       label: 'Verified Companies',
-      description: 'Verified & pending subcontractors',
       href: '/admin/subcontractors',
       icon: Users,
+      group: 'primary',
       badgeCount: pendingSubApps,
       match: (p) => p === '/admin/subcontractors',
     },
     {
       label: 'Crews & Switching',
-      description: 'In-house roster & crew switcher',
       href: '/admin/in-house?tab=roster',
       icon: Wrench,
+      group: 'primary',
       badgeCount: pendingInHouseApps,
       match: (p, t) => p === '/admin/in-house' && t !== 'payroll',
+    },
+    {
+      label: 'Compliance Queue',
+      href: '/admin/compliance',
+      icon: FileCheck2,
+      group: 'primary',
+      match: (p) => p === '/admin/compliance',
     },
     ...(isPayrollAuth
       ? [
           {
-            label: 'Switch Payroll',
-            description: 'Direct deposit, pay rates & payroll vault',
+            label: 'Payroll & Invoices',
             href: '/admin/in-house?tab=payroll',
             icon: DollarSign,
+            group: 'secondary' as const,
             match: (p: string, t: string) =>
               p === '/admin/in-house' && t === 'payroll',
           },
         ]
       : []),
-    {
-      label: 'Compliance Queue',
-      description: 'Review W-9, COI, license & NDA',
-      href: '/admin/compliance',
-      icon: FileCheck2,
-      match: (p) => p === '/admin/compliance',
-    },
   ]
 
   const inHouseItems: MenuItem[] = [
     {
       label: 'My Dashboard',
-      description: 'Crew overview & schedule',
       href: '/dashboard',
       icon: LayoutDashboard,
+      group: 'primary',
       match: (p, _t, _r, h) => p === '/dashboard' && h !== '#account',
     },
     {
+      label: 'My Assigned Jobs',
+      href: '/dashboard/jobs',
+      icon: Briefcase,
+      group: 'primary',
+      match: (p, _t, r) => p.startsWith('/dashboard/jobs') && r === '',
+    },
+    {
       label: 'Daily Reports (Dailies)',
-      description: 'Pick a job to log daily units',
       href: '/dashboard/jobs?report=daily',
       icon: ClipboardList,
+      group: 'primary',
       match: (p, _t, r) => p.startsWith('/dashboard/jobs') && r === 'daily',
     },
     {
       label: 'Daily Damage Reports',
-      description: 'Pick a job to file a damage report',
       href: '/dashboard/jobs?report=damage',
       icon: AlertTriangle,
+      group: 'primary',
       match: (p, _t, r) => p.startsWith('/dashboard/jobs') && r === 'damage',
     },
     {
-      label: 'My Assigned Jobs',
-      description: 'Active field work & job details',
-      href: '/dashboard/jobs',
-      icon: Briefcase,
-      match: (p, _t, r) => p.startsWith('/dashboard/jobs') && r === '',
-    },
-    {
       label: 'Account & Direct Deposit',
-      description: 'Profile & direct deposit updates',
       href: '/dashboard#account',
       icon: CreditCard,
+      group: 'secondary',
       match: (p, _t, _r, h) => p === '/dashboard' && h === '#account',
     },
     {
       label: 'Job Board',
-      description: 'Browse open listings',
       href: '/jobs',
       icon: Wrench,
+      group: 'secondary',
       match: (p) => p === '/jobs',
     },
   ]
@@ -377,66 +395,66 @@ export default function PortalMenuDropdown({
   const subItems: MenuItem[] = [
     {
       label: 'My Dashboard',
-      description: 'Overview, status & quick actions',
       href: '/dashboard',
       icon: LayoutDashboard,
+      group: 'primary',
       match: (p, _t, _r, h) =>
         p === '/dashboard' && h !== '#account' && h !== '#compliance',
     },
     {
       label: 'My Jobs',
-      description: 'Assigned jobs, waivers & details',
       href: '/dashboard/jobs',
       icon: Briefcase,
+      group: 'primary',
       match: (p, _t, r) => p.startsWith('/dashboard/jobs') && r === '',
     },
     {
       label: 'Daily Reports (Dailies)',
-      description: 'Submit daily unit logs for a job',
       href: '/dashboard/jobs?report=daily',
       icon: ClipboardList,
+      group: 'primary',
       match: (p, _t, r) => p.startsWith('/dashboard/jobs') && r === 'daily',
     },
     {
       label: 'Damage Reports',
-      description: 'File a field damage report',
       href: '/dashboard/jobs?report=damage',
       icon: AlertTriangle,
+      group: 'primary',
       match: (p, _t, r) => p.startsWith('/dashboard/jobs') && r === 'damage',
     },
     {
       label: 'Compliance Vault',
-      description: 'W-9, COI, license & NDA uploads',
       href: '/dashboard#compliance',
       icon: ShieldCheck,
+      group: 'primary',
       match: (p, _t, _r, h) => p === '/dashboard' && h === '#compliance',
     },
     {
       label: 'Invoices',
-      description: 'Submit & track job invoices',
       href: '/dashboard/invoices',
       icon: Receipt,
+      group: 'secondary',
       match: (p) => p === '/dashboard/invoices',
     },
     {
       label: 'Account & Direct Deposit',
-      description: 'Profile & payment updates',
       href: '/dashboard#account',
       icon: CreditCard,
+      group: 'secondary',
       match: (p, _t, _r, h) => p === '/dashboard' && h === '#account',
     },
     {
       label: 'Edit Capabilities',
-      description: 'Update company profile & gear',
       href: '/onboarding',
       icon: UserCheck,
+      group: 'secondary',
       match: (p) => p === '/onboarding',
     },
     {
       label: 'Job Board',
-      description: 'Open jobs available for bidding',
       href: '/jobs',
       icon: Wrench,
+      group: 'secondary',
       match: (p) => p === '/jobs',
     },
   ]
@@ -444,9 +462,9 @@ export default function PortalMenuDropdown({
   const guestItems: MenuItem[] = [
     {
       label: 'Job Board',
-      description: 'Browse open listings',
       href: '/jobs',
       icon: Briefcase,
+      group: 'primary',
       match: (p) => p === '/jobs',
     },
   ]
@@ -455,17 +473,63 @@ export default function PortalMenuDropdown({
     accountKind === 'admin'
       ? adminItems
       : accountKind === 'in_house'
-      ? inHouseItems
-      : accountKind === 'subcontractor'
-      ? subItems
-      : guestItems
+        ? inHouseItems
+        : accountKind === 'subcontractor'
+          ? subItems
+          : guestItems
+
+  const primaryItems = menuItems.filter((item) => item.group === 'primary')
+  const secondaryItems = menuItems.filter((item) => item.group === 'secondary')
 
   const triggerClasses =
     variant === 'dark'
-      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300'
-      : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-800'
+      ? 'bg-white hover:bg-slate-100 text-slate-900 border-slate-200'
+      : 'bg-white hover:bg-slate-50 text-slate-900 border-slate-200'
 
   const alignClasses = align === 'left' ? 'left-0' : 'right-0'
+  const initials = getInitials(displayName, displayEmail)
+
+  const primaryGroupLabel =
+    accountKind === 'admin' ? 'Operations' : 'Navigation'
+  const secondaryGroupLabel =
+    accountKind === 'admin' ? 'Admin & Pay' : 'Account'
+
+  const renderMenuButton = (item: MenuItem) => {
+    const Icon = item.icon
+    const active = item.match(pathname, currentTab, currentReport, currentHash)
+    return (
+      <button
+        key={item.href}
+        type="button"
+        role="menuitem"
+        onClick={() => handleNavigate(item.href)}
+        className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-left flex items-center gap-2.5 transition touch-manipulation ${
+          active
+            ? 'bg-slate-100 text-slate-900 font-semibold'
+            : 'text-slate-700 hover:bg-slate-50 font-medium'
+        }`}
+      >
+        <Icon
+          className={`w-4 h-4 shrink-0 ${
+            active ? 'text-[#1560BD]' : 'text-slate-500'
+          }`}
+        />
+        <span className="text-sm leading-tight truncate flex-1">
+          {item.label}
+        </span>
+        {item.badgeCount && item.badgeCount > 0 ? (
+          <span className="shrink-0 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold bg-[#1560BD] text-white">
+            {item.badgeCount}
+          </span>
+        ) : active ? (
+          <span
+            className="h-2 w-2 rounded-full bg-[#1560BD] shrink-0"
+            aria-hidden="true"
+          />
+        ) : null}
+      </button>
+    )
+  }
 
   return (
     <div ref={menuRef} className="relative shrink-0">
@@ -474,7 +538,7 @@ export default function PortalMenuDropdown({
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className={`relative min-h-[42px] px-3 py-2 rounded-xl border font-extrabold text-xs flex items-center gap-1.5 shadow-xs transition ${triggerClasses}`}
+        className={`relative min-h-[42px] px-3 py-2 rounded-xl border font-bold text-xs flex items-center gap-1.5 shadow-xs transition touch-manipulation ${triggerClasses}`}
       >
         {open ? (
           <X className="w-4 h-4 shrink-0" />
@@ -483,12 +547,12 @@ export default function PortalMenuDropdown({
         )}
         <span>Menu</span>
         {accountKind === 'admin' && totalPendingApps > 0 && (
-          <span className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold leading-none">
+          <span className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#1560BD] text-white text-[10px] font-bold leading-none">
             {totalPendingApps}
           </span>
         )}
         <ChevronDown
-          className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+          className={`w-3.5 h-3.5 shrink-0 text-slate-500 transition-transform ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -497,84 +561,57 @@ export default function PortalMenuDropdown({
       {open && (
         <div
           role="menu"
-          className={`absolute ${alignClasses} mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5.5rem)] flex flex-col rounded-2xl bg-slate-950 text-white border border-slate-700 shadow-2xl overflow-hidden z-50`}
+          className={`absolute ${alignClasses} mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5.5rem)] flex flex-col rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-xl overflow-hidden z-50`}
         >
-          {/* Account Summary */}
-          <div className="px-4 py-3 bg-slate-900 border-b border-slate-800 shrink-0">
-            <p className="text-xs font-extrabold text-white truncate">
-              {displayName || 'K.S. Trenchco Portal'}
-            </p>
-            <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-amber-400/15 border border-amber-400/40 text-amber-300">
-              {(isKathy || isPayrollAuth) && <Lock className="w-2.5 h-2.5" />}
-              <span>{badgeLabel || 'Loading...'}</span>
+          {/* Account Header */}
+          <div className="px-4 py-3.5 bg-white border-b border-slate-100 shrink-0 flex items-center gap-3">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 border border-slate-200 text-xs font-extrabold text-slate-700"
+              aria-hidden="true"
+            >
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-slate-900 truncate">
+                {displayName || 'K.S. Trenchco Portal'}
+              </p>
+              {displayEmail && (
+                <p className="text-xs text-slate-500 truncate">{displayEmail}</p>
+              )}
+              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-blue-50 border border-blue-100 text-[#1560BD]">
+                {(isKathy || isPayrollAuth) && <Lock className="w-2.5 h-2.5" />}
+                <span>{badgeLabel || 'Loading...'}</span>
+              </div>
             </div>
           </div>
 
-          {/* Role-Specific Navigation Links */}
-          <div className="p-2 space-y-1 overflow-y-auto flex-1">
-            {menuItems.map((item) => {
-              const Icon = item.icon
-              const active = item.match(
-                pathname,
-                currentTab,
-                currentReport,
-                currentHash
-              )
-              return (
-                <button
-                  key={item.href}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => handleNavigate(item.href)}
-                  className={`w-full min-h-[46px] px-3 py-2 rounded-xl text-left flex items-center gap-3 transition ${
-                    active
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'text-slate-200 hover:bg-slate-800'
-                  }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      active ? 'text-slate-950' : 'text-amber-400'
-                    }`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-extrabold leading-tight truncate">
-                      {item.label}
-                    </p>
-                    {item.description && (
-                      <p
-                        className={`text-[10px] leading-tight truncate mt-0.5 ${
-                          active ? 'text-slate-800' : 'text-slate-400'
-                        }`}
-                      >
-                        {item.description}
-                      </p>
-                    )}
-                  </div>
-                  {item.badgeCount && item.badgeCount > 0 ? (
-                    <span
-                      className={`shrink-0 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-extrabold ${
-                        active
-                          ? 'bg-slate-950 text-amber-400'
-                          : 'bg-red-600 text-white'
-                      }`}
-                    >
-                      {item.badgeCount}
-                    </span>
-                  ) : null}
-                </button>
-              )
-            })}
+          {/* Grouped Role-Specific Links */}
+          <div className="p-2 overflow-y-auto flex-1 space-y-2">
+            <div className="space-y-0.5">
+              <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {primaryGroupLabel}
+              </p>
+              {primaryItems.map(renderMenuButton)}
+            </div>
+
+            {secondaryItems.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 space-y-0.5">
+                <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {secondaryGroupLabel}
+                </p>
+                {secondaryItems.map(renderMenuButton)}
+              </div>
+            )}
           </div>
 
-          {/* Always-Visible Sign Out / Sign In Footer */}
-          <div className="p-2 border-t border-slate-800 bg-slate-900/90 shrink-0">
+          {/* Footer: Sign Out / Sign In */}
+          <div className="p-2 border-t border-slate-100 bg-white shrink-0">
             {accountKind === 'guest' ? (
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => handleNavigate('/login')}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 transition"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#1560BD] hover:bg-[#114e9a] text-white text-sm font-bold flex items-center justify-center gap-2 transition touch-manipulation"
               >
                 <LogIn className="w-4 h-4" />
                 <span>Sign In</span>
@@ -585,9 +622,9 @@ export default function PortalMenuDropdown({
                 role="menuitem"
                 disabled={signingOut}
                 onClick={handleSignOut}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-200 text-xs font-extrabold flex items-center justify-center gap-2 transition disabled:opacity-50"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100/80 border border-red-100 text-red-700 text-sm font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 touch-manipulation"
               >
-                <LogOut className="w-4 h-4 text-red-300" />
+                <LogOut className="w-4 h-4 text-red-600" />
                 <span>{signingOut ? 'Signing Out...' : 'Sign Out'}</span>
               </button>
             )}

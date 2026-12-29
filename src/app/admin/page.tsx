@@ -48,6 +48,8 @@ interface OrgRow extends AssignableOrg {
   primary_phone?: string | null
   contact_email?: string | null
   status?: string | null
+  city?: string | null
+  state?: string | null
 }
 
 interface JobRow {
@@ -107,6 +109,25 @@ export default function AdminDashboardPage() {
   const [appBucket, setAppBucket] = useState<'ALL' | 'IN_HOUSE' | 'SUB'>('ALL')
 
   const [globalSearch, setGlobalSearch] = useState('')
+  const [canViewPayroll, setCanViewPayroll] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    const loadPayrollGate = async () => {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user || cancelled) return
+      const [{ data: prof }, { data: kathyRpc }, { data: payAllow }] = await Promise.all([
+        supabase.from("profiles").select("is_super_admin, can_view_payroll").eq("id", user.id).maybeSingle(),
+        supabase.rpc("is_kathy_super_admin"),
+        supabase.rpc("is_payroll_authorized").then(({ data }) => ({ data: Boolean(data) })),
+      ])
+      if (cancelled) return
+      setCanViewPayroll(Boolean(kathyRpc || prof?.is_super_admin || prof?.can_view_payroll || payAllow))
+    }
+    loadPayrollGate()
+    return () => { cancelled = true }
+  }, [])
   const [reportTab, setReportTab] = useState<'daily' | 'damage'>('daily')
   const [reportQuery, setReportQuery] = useState('')
 
@@ -516,7 +537,7 @@ export default function AdminDashboardPage() {
   const totalPendingApps = pendingInHouseApps.length + pendingSubApps.length
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
+    <div className="min-h-[100dvh] w-full overflow-x-hidden bg-slate-50 text-slate-900 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-16">
       <AdminCommandHeader
         title="Overview"
         subtitle="Search everything, review applications, and open quick views"
@@ -532,7 +553,7 @@ export default function AdminDashboardPage() {
               value={globalSearch}
               onChange={(e) => setGlobalSearch(e.target.value)}
               placeholder="Search everything: job #, crew lead, operator, user, company, 811 ticket, or invoice..."
-              className="w-full min-h-[50px] pl-11 pr-11 rounded-2xl bg-white border-2 border-slate-200 shadow-xs text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-400"
+              className="w-full min-h-[50px] pl-11 pr-11 rounded-2xl bg-white border-2 border-slate-200 shadow-xs text-base sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#1560BD] focus:ring-2 focus:ring-[#1560BD]/15"
             />
             {globalSearch && (
               <button
@@ -586,7 +607,7 @@ export default function AdminDashboardPage() {
                                 setAssignJob(j)
                                 setGlobalSearch('')
                               }}
-                              className="min-h-[30px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold"
+                              className="min-h-[30px] px-2.5 rounded-lg bg-[#1560BD] hover:bg-[#114e9a] text-white text-[11px] font-extrabold"
                             >
                               Assign
                             </button>
@@ -616,7 +637,7 @@ export default function AdminDashboardPage() {
                             setSelectedDaily(r)
                             setGlobalSearch('')
                           }}
-                          className="w-full text-left flex items-center justify-between gap-2 rounded-xl bg-slate-50 hover:bg-amber-50 border border-slate-200 px-3 py-2"
+                          className="w-full text-left flex items-center justify-between gap-2 rounded-xl bg-slate-50 hover:bg-slate-50 border border-slate-200 px-3 py-2"
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-extrabold text-slate-900 truncate">
@@ -789,11 +810,63 @@ export default function AdminDashboardPage() {
           )}
         </section>
 
+        {/* OPTION 1: QUICK-ACTION COMMAND STRIP */}
+        <section className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => router.push("/admin/jobs?new=1")}
+            className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl bg-[#1560BD] hover:bg-[#114e9a] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-xs transition touch-manipulation shrink-0"
+          >
+            <Briefcase className="w-4 h-4" />
+            + Post New Job
+          </button>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 -mx-3 px-3 sm:mx-0 sm:px-0">
+            <button
+              type="button"
+              onClick={() => router.push("/admin/in-house")}
+              className="min-h-[44px] px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition touch-manipulation shrink-0"
+            >
+              <Users className="w-3.5 h-3.5 text-[#1560BD]" />
+              In-House Roster
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActivePanel("subs")}
+              className="min-h-[44px] px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition touch-manipulation shrink-0"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#4F46E5]" />
+              Pending Docs ({Math.max(subOrgs.length - approvedSubCount, 0) + totalPendingApps})
+            </button>
+
+            {canViewPayroll && (
+              <button
+                type="button"
+                onClick={() => setActivePanel("pending_invoices")}
+                className="min-h-[44px] px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition touch-manipulation shrink-0"
+              >
+                <Receipt className="w-3.5 h-3.5 text-[#1560BD]" />
+                Invoices Queue
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setActivePanel("reports")}
+              className="min-h-[44px] px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition touch-manipulation shrink-0"
+            >
+              <ClipboardList className="w-3.5 h-3.5 text-[#1560BD]" />
+              Daily Reports
+            </button>
+          </div>
+        </section>
+
         {/* 2. CONDITIONAL NEW APPLICATIONS ALERT STRIP */}
         {!loading && totalPendingApps > 0 && (
-          <section className="flex flex-wrap items-center gap-2 rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950 mr-1">
-              <UserPlus className="w-4 h-4 text-amber-700" />
+          <section className="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 border border-blue-200 px-4 py-3">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 mr-1">
+              <UserPlus className="w-4 h-4 text-[#1560BD]" />
               New Applications:
             </span>
             {pendingInHouseApps.length > 0 && (
@@ -803,7 +876,7 @@ export default function AdminDashboardPage() {
                   setAppBucket('IN_HOUSE')
                   setActivePanel('apps')
                 }}
-                className="min-h-[36px] px-3 rounded-full bg-slate-950 hover:bg-slate-800 text-amber-400 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+                className="min-h-[36px] px-3 rounded-full bg-slate-950 hover:bg-slate-800 text-blue-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
               >
                 <span>In-House Applications ({pendingInHouseApps.length})</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -816,7 +889,7 @@ export default function AdminDashboardPage() {
                   setAppBucket('SUB')
                   setActivePanel('apps')
                 }}
-                className="min-h-[36px] px-3 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+                className="min-h-[36px] px-3 rounded-full bg-[#1560BD] hover:bg-[#114e9a] text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition"
               >
                 <span>Subcontractor Applications ({pendingSubApps.length})</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -838,13 +911,13 @@ export default function AdminDashboardPage() {
             onClick={() => setActivePanel('subs')}
             className={`text-left rounded-xl p-4 border shadow-xs flex flex-col justify-between gap-1 transition ${
               activePanel === 'subs'
-                ? 'bg-slate-950 text-white border-amber-400 ring-2 ring-amber-400/40'
-                : 'bg-white border-slate-200 hover:border-amber-400'
+                ? 'bg-white text-slate-900 border-slate-200 border-t-4 border-t-[#1560BD] shadow-sm ring-1 ring-[#1560BD]/20'
+                : 'bg-white border-slate-200 hover:border-[#1560BD]'
             }`}
           >
             <span
               className={`text-[11px] font-bold uppercase ${
-                activePanel === 'subs' ? 'text-amber-300' : 'text-slate-500'
+                activePanel === 'subs' ? 'text-[#1560BD]' : 'text-slate-500'
               }`}
             >
               Registered Subcontractors
@@ -854,7 +927,7 @@ export default function AdminDashboardPage() {
             </span>
             <span
               className={`text-[11px] font-semibold ${
-                activePanel === 'subs' ? 'text-emerald-300' : 'text-emerald-700'
+                'text-emerald-700'
               }`}
             >
               {approvedSubCount} Approved
@@ -866,27 +939,27 @@ export default function AdminDashboardPage() {
             onClick={() => setActivePanel('jobs')}
             className={`text-left rounded-xl p-4 border shadow-xs flex flex-col justify-between gap-1 transition ${
               activePanel === 'jobs'
-                ? 'bg-slate-950 text-white border-amber-400 ring-2 ring-amber-400/40'
-                : 'bg-white border-slate-200 hover:border-amber-400'
+                ? 'bg-white text-slate-900 border-slate-200 border-t-4 border-t-[#1560BD] shadow-sm ring-1 ring-[#1560BD]/20'
+                : 'bg-white border-slate-200 hover:border-[#1560BD]'
             }`}
           >
             <span
               className={`text-[11px] font-bold uppercase ${
-                activePanel === 'jobs' ? 'text-amber-300' : 'text-slate-500'
+                activePanel === 'jobs' ? 'text-[#1560BD]' : 'text-slate-500'
               }`}
             >
               Active Jobs &amp; Bids
             </span>
             <span
               className={`text-xl font-extrabold ${
-                activePanel === 'jobs' ? 'text-white' : 'text-blue-700'
+                'text-slate-900'
               }`}
             >
               {jobs.length} Open Jobs
             </span>
             <span
               className={`text-[11px] font-semibold ${
-                activePanel === 'jobs' ? 'text-slate-300' : 'text-slate-600'
+                'text-slate-600'
               }`}
             >
               {bids.length} Total Bids Submitted
@@ -898,13 +971,13 @@ export default function AdminDashboardPage() {
             onClick={() => setActivePanel('reports')}
             className={`text-left rounded-xl p-4 border shadow-xs flex flex-col justify-between gap-1 transition ${
               activePanel === 'reports'
-                ? 'bg-slate-950 text-white border-amber-400 ring-2 ring-amber-400/40'
-                : 'bg-white border-slate-200 hover:border-amber-400'
+                ? 'bg-white text-slate-900 border-slate-200 border-t-4 border-t-[#1560BD] shadow-sm ring-1 ring-[#1560BD]/20'
+                : 'bg-white border-slate-200 hover:border-[#1560BD]'
             }`}
           >
             <span
               className={`text-[11px] font-bold uppercase ${
-                activePanel === 'reports' ? 'text-amber-300' : 'text-slate-500'
+                activePanel === 'reports' ? 'text-[#1560BD]' : 'text-slate-500'
               }`}
             >
               Field Reports
@@ -926,15 +999,15 @@ export default function AdminDashboardPage() {
             onClick={() => setActivePanel('pending_invoices')}
             className={`text-left rounded-xl p-4 border shadow-xs flex flex-col justify-between gap-1 transition ${
               activePanel === 'pending_invoices'
-                ? 'bg-slate-950 text-white border-amber-400 ring-2 ring-amber-400/40'
-                : 'bg-amber-50/50 border-amber-300 hover:border-amber-500'
+                ? 'bg-white text-slate-900 border-slate-200 border-t-4 border-t-[#1560BD] shadow-sm ring-1 ring-[#1560BD]/20'
+                : 'bg-slate-50/50 border-blue-200 hover:border-[#1560BD]'
             }`}
           >
             <span
               className={`text-[11px] font-bold uppercase ${
                 activePanel === 'pending_invoices'
-                  ? 'text-amber-300'
-                  : 'text-amber-900'
+                  ? 'text-blue-300'
+                  : 'text-slate-900'
               }`}
             >
               Pending Invoices Queue
@@ -942,8 +1015,8 @@ export default function AdminDashboardPage() {
             <span
               className={`text-xl font-extrabold ${
                 activePanel === 'pending_invoices'
-                  ? 'text-amber-400'
-                  : 'text-amber-950'
+                  ? 'text-blue-200'
+                  : 'text-slate-900'
               }`}
             >
               ${pendingInvoiceTotal.toLocaleString()}
@@ -952,7 +1025,7 @@ export default function AdminDashboardPage() {
               className={`text-[11px] font-semibold ${
                 activePanel === 'pending_invoices'
                   ? 'text-slate-300'
-                  : 'text-amber-800'
+                  : 'text-[#1560BD]'
               }`}
             >
               {pendingInvoices.length} Invoice(s) Awaiting Action
@@ -964,14 +1037,14 @@ export default function AdminDashboardPage() {
             onClick={() => setActivePanel('paid_invoices')}
             className={`col-span-2 md:col-span-1 text-left rounded-xl p-4 border shadow-xs flex flex-col justify-between gap-1 transition ${
               activePanel === 'paid_invoices'
-                ? 'bg-slate-950 text-white border-amber-400 ring-2 ring-amber-400/40'
-                : 'bg-white border-slate-200 hover:border-amber-400'
+                ? 'bg-white text-slate-900 border-slate-200 border-t-4 border-t-[#1560BD] shadow-sm ring-1 ring-[#1560BD]/20'
+                : 'bg-white border-slate-200 hover:border-[#1560BD]'
             }`}
           >
             <span
               className={`text-[11px] font-bold uppercase ${
                 activePanel === 'paid_invoices'
-                  ? 'text-amber-300'
+                  ? 'text-blue-300'
                   : 'text-slate-500'
               }`}
             >
@@ -998,6 +1071,150 @@ export default function AdminDashboardPage() {
           </button>
         </section>
 
+        {/* OPTION 1: 2-COLUMN COMMAND HUB WORKSPACE */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* LEFT: NEEDS ATTENTION */}
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-[#1560BD]" />
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  Needs Attention • Review Required
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePanel("subs")}
+                className="text-xs font-bold text-[#1560BD] hover:underline"
+              >
+                View All →
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {subOrgs
+                .filter((o) => String(o.status || "").toLowerCase() !== "approved")
+                .slice(0, 4)
+                .map((o) => (
+                  <div
+                    key={o.id}
+                    className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {o.name}
+                      </p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {[o.city, o.state].filter(Boolean).join(", ") || "Pending review"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="hidden sm:inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#4F46E5]">
+                        Pending Docs
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => router.push("/admin/subcontractors")}
+                        className="min-h-[36px] px-3.5 rounded-lg bg-[#1560BD] hover:bg-[#114e9a] text-white text-xs font-bold transition touch-manipulation"
+                      >
+                        Review
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+              {subOrgs.filter((o) => String(o.status || "").toLowerCase() !== "approved").length === 0 && (
+                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-3 text-xs font-semibold text-slate-600 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  All subcontractors are currently approved.
+                </div>
+              )}
+
+              {canViewPayroll && (
+                <div className="rounded-xl bg-blue-50/70 border border-blue-100 px-3.5 py-2.5 text-xs font-semibold text-slate-700 flex items-center gap-2">
+                  <Receipt className="w-3.5 h-3.5 text-[#1560BD] shrink-0" />
+                  <span>
+                    {invoices.filter((inv) => String(inv.status || "").toLowerCase() === "pending").length === 0
+                      ? "No pending invoices awaiting action."
+                      : `${invoices.filter((inv) => String(inv.status || "").toLowerCase() === "pending").length} invoice(s) awaiting review.`}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT: ACTIVE JOBS & SUBCONTRACTORS */}
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Briefcase className="w-4 h-4 text-[#1560BD]" />
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  Active Jobs &amp; Subcontractors
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/admin/jobs")}
+                className="text-xs font-bold text-[#1560BD] hover:underline"
+              >
+                View All Active Jobs →
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {[...jobs].sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()).slice(0, 2).map((j) => (
+                <button
+                  key={j.id}
+                  type="button"
+                  onClick={() => router.push(`/admin/jobs?jobId=${j.id}`)}
+                  className="w-full text-left flex items-center justify-between gap-3 py-2.5 hover:bg-slate-50 rounded-lg px-1.5 -mx-1.5 transition touch-manipulation"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      {j.job_number ? `${String(j.job_number).trim().replace(/^#+/, "#")} - ` : ""}
+                      {j.title}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate">
+                      {j.assigned_org_id ? orgsById[j.assigned_org_id]?.name || "Assigned" : "Unassigned"}
+                      {j.location ? ` • ${j.location}` : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[11px] font-bold text-slate-600">
+                    {j.status || "Active"}
+                  </span>
+                </button>
+              ))}
+              {jobs.length === 0 && (
+                <p className="py-3 text-xs text-slate-500">
+                  No active jobs posted yet.
+                </p>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                Approved Subcontractors
+              </p>
+              {subOrgs
+                .filter((o) => String(o.status || "").toLowerCase() === "approved")
+                .slice(0, 2)
+                .map((o) => (
+                  <div
+                    key={o.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2"
+                  >
+                    <span className="text-xs font-bold text-slate-900 truncate">
+                      {o.name}
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700 shrink-0">
+                      Approved
+                    </span>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </section>
+
         {/* 4. SINGLE SWAP-IN DETAIL PANEL */}
         <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs">
           {loading ? (
@@ -1008,7 +1225,7 @@ export default function AdminDashboardPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                  <UserPlus className="w-4 h-4 text-amber-500" />
+                  <UserPlus className="w-4 h-4 text-[#1560BD]" />
                   <span>Applications Review</span>
                 </h2>
               </div>
@@ -1030,7 +1247,7 @@ export default function AdminDashboardPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                  <Users className="w-4 h-4 text-amber-500" />
+                  <Users className="w-4 h-4 text-[#1560BD]" />
                   <span>Registered Subcontractors ({subOrgs.length})</span>
                 </h2>
                 <button
@@ -1052,7 +1269,7 @@ export default function AdminDashboardPage() {
                     <div
                       key={o.id}
                       onClick={() => router.push('/admin/subcontractors')}
-                      className="cursor-pointer rounded-xl border border-slate-200 hover:border-amber-400 bg-slate-50/60 p-3.5 flex items-center justify-between gap-3 transition"
+                      className="cursor-pointer rounded-xl border border-slate-200 hover:border-[#1560BD] bg-slate-50/60 p-3.5 flex items-center justify-between gap-3 transition"
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-extrabold text-slate-900 truncate">
@@ -1068,7 +1285,7 @@ export default function AdminDashboardPage() {
                         className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase ${
                           o.is_compliant
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : 'bg-blue-50 text-slate-900 border border-blue-200'
                         }`}
                       >
                         {o.is_compliant ? 'Approved' : 'Pending Docs'}
@@ -1082,7 +1299,7 @@ export default function AdminDashboardPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                  <Briefcase className="w-4 h-4 text-amber-500" />
+                  <Briefcase className="w-4 h-4 text-[#1560BD]" />
                   <span>Active Jobs &amp; Bids ({jobs.length})</span>
                 </h2>
                 <button
@@ -1114,7 +1331,7 @@ export default function AdminDashboardPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {j.job_number && (
-                              <span className="px-2 py-0.5 rounded-full bg-slate-900 text-amber-400 text-[10px] font-extrabold">
+                              <span className="px-2 py-0.5 rounded-full bg-slate-900 text-blue-200 text-[10px] font-extrabold">
                                 #{j.job_number}
                               </span>
                             )}
@@ -1127,7 +1344,7 @@ export default function AdminDashboardPage() {
                               className={
                                 assigned
                                   ? 'font-bold text-slate-800'
-                                  : 'font-bold text-amber-800'
+                                  : 'font-bold text-[#1560BD]'
                               }
                             >
                               {assigned ? assigned.name : 'Unassigned'}
@@ -1147,7 +1364,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => setAssignJob(j)}
-                            className="min-h-[36px] px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition"
+                            className="min-h-[36px] px-3 rounded-lg bg-[#1560BD] hover:bg-[#114e9a] text-white text-xs font-extrabold transition"
                           >
                             {assigned ? 'Reassign' : 'Assign'}
                           </button>
@@ -1169,7 +1386,7 @@ export default function AdminDashboardPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                  <ClipboardList className="w-4 h-4 text-amber-500" />
+                  <ClipboardList className="w-4 h-4 text-[#1560BD]" />
                   <span>Global Daily &amp; Damage Reports</span>
                 </h2>
                 <button
@@ -1189,7 +1406,7 @@ export default function AdminDashboardPage() {
                     onClick={() => setReportTab('daily')}
                     className={`min-h-[34px] px-3 rounded-lg text-xs font-extrabold flex items-center gap-1.5 ${
                       reportTab === 'daily'
-                        ? 'bg-slate-950 text-amber-400'
+                        ? 'bg-slate-950 text-blue-200'
                         : 'text-slate-600'
                     }`}
                   >
@@ -1215,7 +1432,7 @@ export default function AdminDashboardPage() {
                   value={reportQuery}
                   onChange={(e) => setReportQuery(e.target.value)}
                   placeholder="Filter by crew lead, job #, ticket #, or company..."
-                  className="flex-1 min-w-[200px] min-h-[38px] px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                  className="flex-1 min-w-[200px] min-h-[38px] px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-[#1560BD] focus:bg-white"
                 />
               </div>
 
@@ -1235,7 +1452,7 @@ export default function AdminDashboardPage() {
                           key={r.id}
                           type="button"
                           onClick={() => setSelectedDaily(r)}
-                          className="text-left rounded-xl border border-slate-200 hover:border-amber-400 bg-slate-50/60 p-3 flex items-center justify-between gap-2 transition"
+                          className="text-left rounded-xl border border-slate-200 hover:border-[#1560BD] bg-slate-50/60 p-3 flex items-center justify-between gap-2 transition"
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
@@ -1243,7 +1460,7 @@ export default function AdminDashboardPage() {
                                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
                                   inHouse
                                     ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                    : 'bg-amber-50 text-amber-900 border border-amber-300'
+                                    : 'bg-slate-50 text-slate-900 border border-blue-200'
                                 }`}
                               >
                                 {inHouse ? (
@@ -1294,7 +1511,7 @@ export default function AdminDashboardPage() {
                               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
                                 inHouse
                                   ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                  : 'bg-amber-50 text-amber-900 border border-amber-300'
+                                  : 'bg-slate-50 text-slate-900 border border-blue-200'
                               }`}
                             >
                               {inHouse ? 'In-House' : 'Sub'}
@@ -1324,7 +1541,7 @@ export default function AdminDashboardPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-amber-500" />
+                  <Receipt className="w-4 h-4 text-[#1560BD]" />
                   <span>Pending Invoices Queue ({pendingInvoices.length})</span>
                 </h2>
                 <button
@@ -1348,7 +1565,7 @@ export default function AdminDashboardPage() {
                     return (
                       <div
                         key={inv.id}
-                        className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                        className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 flex flex-wrap items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
                           <p className="text-sm font-extrabold text-slate-900">
@@ -1476,6 +1693,55 @@ export default function AdminDashboardPage() {
           onClose={() => setSelectedDamage(null)}
         />
       )}
+
+      {/* MOBILE BOTTOM NAVIGATION BAR (iOS & Android safe-area friendly) */}
+      <nav
+        aria-label="Admin Mobile Navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-16">
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] font-bold text-[#1560BD] touch-manipulation"
+          >
+            <Building2 className="w-5 h-5" />
+            <span>Home</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActivePanel("jobs")}
+            className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] font-bold touch-manipulation ${activePanel === "jobs" ? "text-[#1560BD]" : "text-slate-500"}`}
+          >
+            <Briefcase className="w-5 h-5" />
+            <span>Jobs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActivePanel("subs")}
+            className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] font-bold touch-manipulation ${activePanel === "subs" ? "text-[#1560BD]" : "text-slate-500"}`}
+          >
+            <Users className="w-5 h-5" />
+            <span>Subs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActivePanel("reports")}
+            className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] font-bold touch-manipulation ${activePanel === "reports" ? "text-[#1560BD]" : "text-slate-500"}`}
+          >
+            <ClipboardList className="w-5 h-5" />
+            <span>Reports</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/admin/in-house")}
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] font-bold text-slate-500 touch-manipulation"
+          >
+            <HardHat className="w-5 h-5" />
+            <span>Crew</span>
+          </button>
+        </div>
+      </nav>
     </div>
   )
 }

@@ -306,6 +306,28 @@ interface MessageRecord {
 }
 
 export default function AdminJobsPage() {
+  const [highlightedJobId, setHighlightedJobId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const params = new URLSearchParams(window.location.search)
+    const targetId = params.get("jobId")
+    if (!targetId) return
+
+    setHighlightedJobId(targetId)
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.getElementById(`job-card-${targetId}`)
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" })
+      }
+    }, 350)
+    const clearTimer = window.setTimeout(() => setHighlightedJobId(null), 3500)
+
+    return () => {
+      window.clearTimeout(scrollTimer)
+      window.clearTimeout(clearTimer)
+    }
+  }, [])
   const [jobs, setJobs] = useState<JobRecord[]>([])
   const [orgs, setOrgs] = useState<CrewOrSubOrg[]>([])
   const [bids, setBids] = useState<BidRecord[]>([])
@@ -875,6 +897,7 @@ export default function AdminJobsPage() {
   }
 
   const [showPostModal, setShowPostModal] = useState(false)
+  const [savingJob, setSavingJob] = useState(false)
   const [assignModalJob, setAssignModalJob] = useState<JobRecord | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const notifyFeedback = (msg: string | null) => {
@@ -1051,6 +1074,8 @@ export default function AdminJobsPage() {
 
   const handleCreateJob = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (savingJob) return
+    setSavingJob(true)
     const formattedLoc = streetAddress
       ? `${streetAddress}, ${jobCity}, ${jobState}`
       : `${jobCity}, ${jobState}`
@@ -1058,6 +1083,7 @@ export default function AdminJobsPage() {
     const cleanJobNum = jobNumber.trim()
     if (!cleanJobNum) {
       triggerErrorPopup('Please enter a Job Number before posting this job.', 'Job Number Required')
+      setSavingJob(false)
       return
     }
 
@@ -1088,6 +1114,8 @@ export default function AdminJobsPage() {
     if (!error) {
       setJobTitle('')
       setJobNumber('')
+      setTicket811Number('')
+      setTicket811Url('')
       setExchange('')
       setWarehouseNumber('')
       setStreetAddress('')
@@ -1107,6 +1135,7 @@ export default function AdminJobsPage() {
       setShowPostModal(false)
       notifyFeedback(`⚠️ Error publishing job: ${error.message}`)
     }
+    setSavingJob(false)
   }
 
   const handleAssignContractor = async (jobId: string, orgId: string) => {
@@ -1739,7 +1768,8 @@ export default function AdminJobsPage() {
               return (
                 <article
                   key={job.id}
-                  className={styles.jobCard + (isStatusMenuOpen ? ' z-10' : '')}
+                  id={`job-card-${job.id}`}
+                  className={styles.jobCard + (isStatusMenuOpen ? ' z-10' : '') + (highlightedJobId === job.id ? ' ring-2 ring-[#1560BD] ring-offset-2 transition' : '')}
                 >
                   {/* Full-Filled Vibrant 3-Color Centered Pill (2-Line Spacing) */}
                   <button
@@ -2645,7 +2675,7 @@ export default function AdminJobsPage() {
       {/* Post New Job Modal with Auto-Fill Header Metadata */}
       {showPostModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-          <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="text-base font-extrabold text-slate-900">
                 {editingJobId
@@ -2655,7 +2685,7 @@ export default function AdminJobsPage() {
               <button
                 type="button"
                 onClick={closeJobModal}
-                className="w-fit min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-[#FCA5A5] text-xs font-bold text-slate-600 hover:text-slate-900"
+                className="w-fit min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
               >
                 Close ✕
               </button>
@@ -2895,9 +2925,10 @@ export default function AdminJobsPage() {
 
               <button
                 type="submit"
-                className={styles.primaryBtn + ' w-full justify-center py-3'}
+                disabled={savingJob}
+                className={styles.primaryBtn + ' w-full justify-center py-3 disabled:opacity-60 disabled:cursor-not-allowed'}
               >
-                {editingJobId ? 'Save Job Changes' : 'Publish Job'}
+                {savingJob ? (editingJobId ? 'Saving Changes...' : 'Publishing Job...') : (editingJobId ? 'Save Job Changes' : 'Publish & Open Folder →')}
               </button>
             </form>
           </div>

@@ -31,12 +31,28 @@ function formatDashboardHeading(
     : `${capitalized}'s Dashboard`
 }
 
+function getInitials(fullName?: string | null, email?: string | null): string {
+  const cleanName = (fullName || "").trim();
+  const nameParts = cleanName.split(/\s+/).filter(Boolean);
+  if (nameParts.length >= 2) {
+    return `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase();
+  }
+  const emailLocal = (email || "").split("@")[0].replace(/[._-]+/g, " ").trim();
+  const emailParts = emailLocal.split(/\s+/).filter(Boolean);
+  if (emailParts.length >= 2) {
+    return `${emailParts[0][0]}${emailParts[emailParts.length - 1][0]}`.toUpperCase();
+  }
+  if (cleanName.length >= 2) return cleanName.slice(0, 2).toUpperCase();
+  return (emailLocal.slice(0, 2) || "KS").toUpperCase();
+}
+
 export default function AdminCommandHeader({
   title,
   subtitle,
   rightActions,
 }: AdminCommandHeaderProps) {
   const [dashboardHeading, setDashboardHeading] = useState('Dashboard')
+  const [initials, setInitials] = useState('KS')
   const [roleLoaded, setRoleLoaded] = useState(false)
   const [isKathy, setIsKathy] = useState(false)
   const [isPayrollAuth, setIsPayrollAuth] = useState(false)
@@ -75,9 +91,9 @@ export default function AdminCommandHeader({
           ? user.user_metadata.full_name
           : null
 
-      setDashboardHeading(
-        formatDashboardHeading(prof?.full_name || metaName, user.email)
-      )
+      const resolvedName = prof?.full_name || metaName
+      setDashboardHeading(formatDashboardHeading(resolvedName, user.email))
+      setInitials(getInitials(resolvedName, user.email))
 
       const superAdmin = Boolean(kathyRpc || prof?.is_super_admin)
       setIsKathy(superAdmin)
@@ -93,65 +109,60 @@ export default function AdminCommandHeader({
     }
   }, [])
 
-  return (
-    <header className="sticky top-0 z-30 bg-slate-950 text-white border-b-2 border-amber-400 shadow-md">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3">
-        <div className="flex items-start sm:items-center justify-between gap-3">
-          {/* Top-Left: KS Trenchco Command Center + User's Dashboard */}
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="p-2 rounded-xl bg-amber-400 text-slate-950 shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-400 whitespace-nowrap">
-                  KS Trench Command Center
-                </span>
-                {roleLoaded && (
-                  isKathy ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[10px] font-extrabold uppercase whitespace-nowrap">
-                      <Lock className="w-2.5 h-2.5" />
-                      Master Control
-                    </span>
-                  ) : isPayrollAuth ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-extrabold uppercase whitespace-nowrap">
-                      <Lock className="w-2.5 h-2.5" />
-                      Payroll &amp; Admin
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold uppercase whitespace-nowrap">
-                      Operations Admin
-                    </span>
-                  )
-                )}
-              </div>
-              <h1 className="text-base sm:text-lg font-extrabold text-white leading-tight truncate mt-0.5">
-                {dashboardHeading}
-              </h1>
-              <p className="text-[11px] text-slate-400 truncate">
-                {title}
-                {subtitle ? ` • ${subtitle}` : ''}
-              </p>
-            </div>
-          </div>
+  const roleBadgeText = !roleLoaded
+    ? null
+    : isKathy
+      ? 'MASTER CONTROL'
+      : isPayrollAuth
+        ? 'PAYROLL & ADMIN'
+        : 'OPERATIONS'
 
-          {/* Right: Desktop Page Actions + Top-Right Menu Dropdown */}
-          <div className="flex items-center gap-2 shrink-0">
-            {rightActions && (
-              <div className="hidden sm:flex items-center gap-2">
-                {rightActions}
-              </div>
+  return (
+    <header className="sticky top-0 z-50 w-full border-b border-slate-800/80 bg-[#0B1220] text-white">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1560BD] text-white shadow-sm ring-1 ring-white/15">
+            {isKathy ? (
+              <ShieldCheck className="h-5 w-5" />
+            ) : (
+              <span className="text-xs font-extrabold tracking-tight">KS</span>
             )}
-            <PortalMenuDropdown variant="dark" align="right" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300">
+                KS Trench Command Center
+              </span>
+              {roleBadgeText && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#1560BD]/30 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-blue-200">
+                  {isPayrollAuth && !isKathy && (
+                    <Lock className="h-2.5 w-2.5" />
+                  )}
+                  {roleBadgeText}
+                </span>
+              )}
+            </div>
+            <h1 className="truncate text-base font-bold leading-tight text-white sm:text-lg">
+              {title || dashboardHeading}
+            </h1>
+            {subtitle && (
+              <p className="hidden truncate text-xs text-slate-400 sm:block">
+                {subtitle}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Mobile row for page-specific actions so Menu stays pinned top-right */}
-        {rightActions && (
-          <div className="flex sm:hidden flex-wrap items-center gap-2 mt-2.5 pt-2.5 border-t border-slate-800">
-            {rightActions}
+        <div className="flex shrink-0 items-center gap-2.5">
+          {rightActions}
+          <div
+            className="hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-slate-800 text-xs font-bold text-slate-100 sm:flex"
+            aria-hidden="true"
+          >
+            {initials}
           </div>
-        )}
+          <PortalMenuDropdown />
+        </div>
       </div>
     </header>
   )
