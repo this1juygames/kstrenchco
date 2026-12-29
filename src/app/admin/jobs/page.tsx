@@ -962,6 +962,22 @@ export default function AdminJobsPage() {
     if (deleteConfirmText.trim().toUpperCase() !== 'CONFIRM') return
     setDeletingJob(true)
     setDeleteJobError(null)
+    // Remove uploaded files from job-packets storage before cascading the DB row
+    const [{ data: shareFiles }, { data: packetFiles }] = await Promise.all([
+      supabase.from('job_packet_shares').select('storage_path').eq('job_id', deleteTargetJob.id),
+      supabase.from('job_packet_files').select('storage_path').eq('job_id', deleteTargetJob.id),
+    ])
+    const pathsToRemove = Array.from(
+      new Set(
+        [...(shareFiles || []), ...(packetFiles || [])]
+          .map((r) => r.storage_path)
+          .filter(Boolean)
+      )
+    )
+    if (pathsToRemove.length > 0) {
+      await supabase.storage.from('job-packets').remove(pathsToRemove)
+    }
+
     const { error } = await supabase.from('jobs').delete().eq('id', deleteTargetJob.id)
     if (error) {
       setDeleteJobError(error.message || 'Failed to delete job.')
