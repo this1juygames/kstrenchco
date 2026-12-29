@@ -147,18 +147,18 @@ export default function KathyMasterControlPanel() {
   })
 
   return (
-    <section className="bg-slate-950 text-white border-2 border-amber-400 rounded-2xl p-4 sm:p-6 shadow-lg space-y-4">
+    <section className="bg-white text-slate-900 border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-extrabold uppercase">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE] text-[11px] font-extrabold uppercase">
             <Lock className="w-3 h-3" />
             Kathy Exclusive • Master Control
           </span>
-          <h2 className="text-base sm:text-lg font-extrabold text-white mt-1.5 flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-amber-400" />
+          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 mt-1.5 flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-[#1560BD]" />
             <span>Portal Role Assignment &amp; Account Deletion</span>
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Only Kathy can promote new hires to Admin, change user access roles, or permanently delete user accounts.
           </p>
         </div>
@@ -170,7 +170,7 @@ export default function KathyMasterControlPanel() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search users by name, email, or role..."
-            className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+            className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#1560BD]"
           />
         </div>
       </div>
@@ -181,11 +181,11 @@ export default function KathyMasterControlPanel() {
           return (
             <div
               key={u.id}
-              className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-extrabold text-white truncate">
+                  <p className="text-sm font-extrabold text-slate-900 truncate">
                     {u.full_name || 'Unnamed User'}
                   </p>
                   {u.is_super_admin && (
@@ -193,7 +193,7 @@ export default function KathyMasterControlPanel() {
                       Master Control
                     </span>
                   )}
-                  <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-600 text-[10px] font-bold">
                     {u.worker_classification || 'Subcontractor'}
                   </span>
                 </div>
@@ -202,13 +202,13 @@ export default function KathyMasterControlPanel() {
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <div className="flex items-center gap-1.5">
-                  <UserCog className="w-4 h-4 text-amber-400 shrink-0" />
+                  <UserCog className="w-4 h-4 text-[#1560BD] shrink-0" />
                   <select
                     aria-label={`Role for ${u.full_name || u.email}`}
                     disabled={isSelf || updatingRoleId === u.id}
                     value={u.role || 'Subcontractor'}
                     onChange={(e) => handleRoleChange(u, e.target.value)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-extrabold text-white focus:border-amber-400 disabled:opacity-60"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-200 text-xs font-extrabold text-slate-900 focus:border-amber-400 disabled:opacity-60"
                   >
                     <option value="Admin">Admin (Full Dispatch &amp; Compliance)</option>
                     <option value="Internal_Admin">Internal Admin</option>
@@ -221,7 +221,7 @@ export default function KathyMasterControlPanel() {
                   <button
                     type="button"
                     onClick={() => setUserToDelete(u)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600 border border-red-500/40 text-red-300 hover:text-white text-xs font-extrabold flex items-center gap-1.5 transition"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600 border border-red-500/40 text-red-300 hover:text-slate-900 text-xs font-extrabold flex items-center gap-1.5 transition"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete User</span>
@@ -243,7 +243,7 @@ export default function KathyMasterControlPanel() {
             className="w-full max-w-md bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-red-600 text-white flex items-center justify-between gap-2">
+            <div className="px-5 py-4 bg-red-600 text-slate-900 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5" />
                 <h3 className="text-base font-extrabold">Permanently Delete User</h3>
@@ -280,7 +280,7 @@ export default function KathyMasterControlPanel() {
                   type="button"
                   disabled={deleting}
                   onClick={handleConfirmDeleteUser}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-extrabold"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-slate-900 text-xs font-extrabold"
                 >
                   {deleting ? 'Deleting Account...' : 'Yes, Delete Permanently'}
                 </button>

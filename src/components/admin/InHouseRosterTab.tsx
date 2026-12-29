@@ -48,9 +48,9 @@ import {
 
 const styles = {
   filterBar:
-    'bg-[rgb(255,255,255)] border border-[#fffb00] rounded-2xl p-4 shadow-[0_6px_22px_rgba(30,58,95,0.06)] space-y-3',
+    'bg-[rgb(255,255,255)] border border-slate-200 rounded-2xl p-4 shadow-[0_6px_22px_rgba(30,58,95,0.06)] space-y-3',
   card:
-    'bg-[rgb(255,255,255)] border border-[#fffb00] rounded-2xl p-4 shadow-[0_6px_22px_rgba(30,58,95,0.07)] flex flex-col justify-between gap-4',
+    'bg-[rgb(255,255,255)] border border-slate-200 rounded-2xl p-4 shadow-[0_6px_22px_rgba(30,58,95,0.07)] flex flex-col justify-between gap-4',
   label: 'block text-[11px] font-bold uppercase tracking-wide text-[#1E3A5F] mb-1',
   input:
     'w-full min-h-[44px] px-3 py-2 bg-[#F2F6FA] border border-[#D6E2EE] rounded-xl text-xs sm:text-sm text-[#1E3A5F] placeholder-[#1E3A5F]/40 focus:outline-none focus:border-[#1560BD] focus:bg-white transition',
@@ -61,7 +61,7 @@ const styles = {
   modalOverlay:
     'fixed inset-0 z-50 bg-[#1E3A5F]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4',
   modalSheet:
-    'w-full max-w-2xl max-h-[92vh] bg-[rgb(255,255,255)] rounded-t-2xl sm:rounded-2xl border border-[#fffb00] shadow-2xl flex flex-col overflow-hidden',
+    'w-full max-w-2xl max-h-[92vh] bg-[rgb(255,255,255)] rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden',
   modalHeader:
     'px-5 py-4 bg-[#1560BD] text-white flex items-center justify-between shrink-0',
 }
@@ -730,7 +730,7 @@ export default function InHouseRosterTab({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {visibleWorkers.map((w) => {
             const addr = formatWorkerAddress(w)
             const myCrews = workerCrewsMap.get(w.id) || []
@@ -758,7 +758,7 @@ export default function InHouseRosterTab({
                           {w.profile_id ? 'Login Linked' : 'Admin-Only'}
                         </span>
                         {canViewPayroll && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-300 text-[10px] font-extrabold">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-slate-200 text-[10px] font-extrabold">
                             {w.worker_type}
                           </span>
                         )}

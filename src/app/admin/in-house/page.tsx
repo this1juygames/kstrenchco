@@ -30,7 +30,7 @@ const styles = {
   page: 'min-h-dvh bg-[rgb(255,255,255)] text-[#1E3A5F] pb-16',
   main: 'max-w-6xl mx-auto px-4 pt-5 space-y-5',
   tabBar:
-    'flex flex-wrap items-center gap-2 bg-[rgb(255,255,255)] p-1.5 rounded-2xl border border-[#fffb00] shadow-[0_6px_22px_rgba(30,58,95,0.06)]',
+    'flex flex-wrap items-center gap-2 bg-[rgb(255,255,255)] p-1.5 rounded-2xl border border-slate-200 shadow-[0_6px_22px_rgba(30,58,95,0.06)]',
   tabBase:
     'min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer',
   tabActive: 'bg-[#1560BD] text-white shadow-xs',
@@ -197,11 +197,43 @@ export default function AdminInHouseTeamPage() {
       />
 
       <main className={styles.main}>
-        <QuickCrewJobSwitcher
-          refreshKey={switcherRefreshKey}
-          onChanged={loadData}
-        />
-        <KathyMasterControlPanel />
+        <div className="flex flex-col lg:flex-row gap-5 items-start">
+          {/* Left Sidebar: Quick Move + Workforce Summary */}
+          <aside className="w-full lg:w-72 shrink-0 space-y-4">
+            <QuickCrewJobSwitcher
+              refreshKey={switcherRefreshKey}
+              onChanged={loadData}
+            />
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
+              <h3 className="text-sm font-extrabold text-slate-900">Workforce Summary</h3>
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                  <span className="text-slate-600 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-[#1560BD]" />
+                    Active Workers
+                  </span>
+                  <span className="font-extrabold text-slate-900">
+                    {workers.filter((w) => w.is_active).length}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                  <span className="text-slate-600 flex items-center gap-1.5">
+                    <Briefcase className="w-3.5 h-3.5 text-[#1560BD]" />
+                    Standing Crews
+                  </span>
+                  <span className="font-extrabold text-slate-900">{crews.length}</span>
+                </div>
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-slate-600">Assigned to Crew</span>
+                  <span className="font-extrabold text-[#1560BD]">{crewMembers.length}</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* Right Main Workspace */}
+          <div className="flex-1 min-w-0 w-full space-y-4">
+            <KathyMasterControlPanel />
 
         <div className={styles.tabBar}>
           <button
@@ -245,7 +277,7 @@ export default function AdminInHouseTeamPage() {
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-xs font-semibold text-[#1E3A5F] bg-[rgb(255,255,255)] rounded-2xl border border-[#fffb00] shadow-[0_6px_22px_rgba(30,58,95,0.06)]">
+          <div className="p-8 text-center text-xs font-semibold text-[#1E3A5F] bg-[rgb(255,255,255)] rounded-2xl border border-slate-200 shadow-[0_6px_22px_rgba(30,58,95,0.06)]">
             Loading K.S. Trenchco In-House Team...
           </div>
         ) : activeTab === 'roster' ? (
@@ -280,6 +312,8 @@ export default function AdminInHouseTeamPage() {
         ) : (
           <DirectDepositPayrollPanel />
         )}
+                </div>
+        </div>
       </main>
     </div>
   )
