@@ -193,20 +193,20 @@ function getCollapsedPillTone(status: string | null | undefined): {
   const norm = normalizeJobStatus(status)
   if (norm === 'Open') {
     return {
-      pillBg: 'bg-[#E3F2FD] hover:bg-[#D0E8FC]',
-      badge: 'bg-white/70 text-slate-900 border-[#90CAF9]',
+      pillBg: 'bg-[#93C5FD] hover:bg-[#7AB6FC]',
+      badge: 'bg-white/75 text-slate-900 border-slate-900/15',
       dot: 'bg-slate-900',
-      subtext: 'text-slate-700',
-      chevronBtn: 'bg-white/70 border-[#90CAF9] text-slate-900 hover:bg-white',
+      subtext: 'text-slate-900/80',
+      chevronBtn: 'bg-white/75 border-slate-900/15 text-slate-900 hover:bg-white',
     }
   }
   if (norm === 'In_Progress') {
     return {
-      pillBg: 'bg-[#90CAF9] hover:bg-[#7BBDF7]',
-      badge: 'bg-white/60 text-slate-900 border-slate-900/20',
-      dot: 'bg-slate-900',
-      subtext: 'text-slate-800',
-      chevronBtn: 'bg-white/60 border-slate-900/20 text-slate-900 hover:bg-white/80',
+      pillBg: 'bg-[#3B82F6] hover:bg-[#2563EB]',
+      badge: 'bg-white/20 text-white border-white/40',
+      dot: 'bg-white',
+      subtext: 'text-blue-50/95',
+      chevronBtn: 'bg-white/20 border-white/40 text-white hover:bg-white/30',
     }
   }
   return {
@@ -1814,20 +1814,21 @@ export default function AdminJobsPage() {
                     aria-expanded={isExpanded}
                     onClick={() => toggleJobExpanded(job.id)}
                     className={
-                      'w-full min-h-[78px] px-14 ' +
-                      (isExpanded ? 'sm:px-40 rounded-t-[15px] ' : 'rounded-[15px] ') +
-                      'py-4 flex flex-col items-center justify-center gap-1 text-center relative transition ' +
+                      'w-full min-h-[78px] py-4 relative transition ' +
+                      (isExpanded
+                        ? 'px-14 sm:px-40 rounded-t-[15px] flex flex-col items-center justify-center gap-1 text-center '
+                        : 'pl-4 pr-12 sm:pl-8 sm:pr-16 rounded-[15px] flex flex-col sm:flex-row sm:items-center justify-center sm:justify-between gap-1.5 sm:gap-4 text-left ') +
                       tone.pillBg
                     }
                   >
-                    <span className="inline-flex flex-wrap items-center justify-center gap-2">
-                      <span className="text-base sm:text-lg font-extrabold text-white tracking-tight break-words">
+                    <span className={isExpanded ? 'inline-flex flex-wrap items-center justify-center gap-2' : 'flex flex-col sm:flex-row sm:items-center sm:justify-between w-full gap-1.5 sm:gap-4'}>
+                      <span className={'text-base sm:text-lg font-extrabold tracking-tight break-words min-w-0 ' + (normStatus === 'In_Progress' ? 'text-white' : 'text-slate-900')}>
                         {jobHeading}
                       </span>
                       {!isExpanded && (
                         <span
                           className={
-                            'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ' +
+                            'inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 self-start sm:self-auto sm:min-w-[96px] ' +
                             tone.badge
                           }
                         >
