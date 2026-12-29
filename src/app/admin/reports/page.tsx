@@ -446,16 +446,16 @@ export default function AdminGlobalReportsPage() {
             return (
               <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse min-w-[780px]">
+                  <table className="w-full table-fixed text-left border-collapse min-w-[1040px]">
                     <thead>
-                      <tr className="bg-[#EFF6FF] border-b border-[#BFDBFE] text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                        <th className="py-3 px-4">Date</th>
-                        <th className="py-3 px-4">Job / Project</th>
-                        <th className="py-3 px-4">Crew Lead &amp; Company</th>
-                        <th className="py-3 px-4">Crew Type</th>
-                        <th className="py-3 px-4">Units / Photos</th>
-                        <th className="py-3 px-4">Status</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                      <tr className="bg-[#EFF6FF] border-b border-[#BFDBFE] text-xs font-bold uppercase tracking-wider text-slate-700">
+                        <th className="w-[11%] py-4 px-5">Date</th>
+                        <th className="w-[18%] py-4 px-5">Job / Project</th>
+                        <th className="w-[19%] py-4 px-5">Crew Lead &amp; Company</th>
+                        <th className="w-[12%] py-4 px-5 text-center">Crew Type</th>
+                        <th className="w-[13%] py-4 px-5 text-center">Units / Photos</th>
+                        <th className="w-[12%] py-4 px-5 text-center">Status</th>
+                        <th className="w-[15%] py-4 px-5 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
@@ -476,11 +476,11 @@ export default function AdminGlobalReportsPage() {
                             key={r.id}
                             className="hover:bg-[#F8FAFC] transition-colors"
                           >
-                            <td className="py-3.5 px-4 text-xs font-bold text-slate-700 whitespace-nowrap">
+                            <td className="py-5 px-5 align-middle text-sm font-bold text-slate-700 whitespace-nowrap">
                               {r.work_date || r.created_at.slice(0, 10)}
                             </td>
-                            <td className="py-3.5 px-4">
-                              <div className="text-sm font-extrabold text-slate-900">
+                            <td className="py-5 px-5 align-middle">
+                              <div className="text-sm font-extrabold text-slate-900 truncate">
                                 Job {String(jobNum || "").trim().replace(/^#+/, "#")}
                               </div>
                               {job?.title && (
@@ -489,15 +489,15 @@ export default function AdminGlobalReportsPage() {
                                 </div>
                               )}
                             </td>
-                            <td className="py-3.5 px-4">
-                              <div className="text-sm font-bold text-slate-900">
+                            <td className="py-5 px-5 align-middle">
+                              <div className="text-sm font-bold text-slate-900 truncate">
                                 {r.foreman_name || "Unlisted"}
                               </div>
                               <div className="text-xs text-slate-500 truncate max-w-[220px]">
                                 {org?.name || "Unknown Company"}
                               </div>
                             </td>
-                            <td className="py-3.5 px-4 whitespace-nowrap">
+                            <td className="py-5 px-5 align-middle text-center whitespace-nowrap">
                               <span
                                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
                                   inHouse
@@ -513,12 +513,12 @@ export default function AdminGlobalReportsPage() {
                                 {inHouse ? "In-House" : "Subcontractor"}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
+                            <td className="py-5 px-5 align-middle text-center text-sm text-slate-600 whitespace-nowrap">
                               {unitCount} unit {unitCount === 1 ? "line" : "lines"} • {photoCount} {photoCount === 1 ? "photo" : "photos"}
                             </td>
-                            <td className="py-3.5 px-4 whitespace-nowrap">
+                            <td className="py-5 px-5 align-middle text-center whitespace-nowrap">
                               <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border ${
                                   r.supervisor_signature
                                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                     : "bg-amber-50 text-amber-700 border-amber-200"
@@ -527,12 +527,12 @@ export default function AdminGlobalReportsPage() {
                                 {r.supervisor_signature ? "Signed Off" : "Awaiting Signature"}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                            <td className="py-5 px-5 align-middle text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => setSelectedDaily(r)}
-                                  className="min-h-[34px] px-3 rounded-lg bg-[#1560BD] hover:bg-[#104C97] text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                                  className="min-h-[38px] px-3.5 rounded-lg bg-[#1560BD] hover:bg-[#104C97] text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
                                 >
                                   <FileText className="w-3.5 h-3.5" />
                                   <span>View / Print</span>
@@ -540,7 +540,7 @@ export default function AdminGlobalReportsPage() {
                                 <button
                                   type="button"
                                   onClick={() => router.push("/admin/jobs")}
-                                  className="min-h-[34px] px-2.5 rounded-lg bg-white border border-slate-200 hover:bg-[#EFF6FF] hover:border-[#BFDBFE] text-slate-700 hover:text-[#1E40AF] text-xs font-bold inline-flex items-center gap-1 transition"
+                                  className="min-h-[38px] px-3 rounded-lg bg-white border border-slate-200 hover:bg-[#EFF6FF] hover:border-[#BFDBFE] text-slate-700 hover:text-[#1E40AF] text-xs font-bold inline-flex items-center gap-1 transition"
                                 >
                                   <Briefcase className="w-3.5 h-3.5" />
                                   <span>Jobs</span>
