@@ -1447,7 +1447,7 @@ export default function AdminDashboardPage() {
                     }`}
                   >
                     <ClipboardList className="w-3.5 h-3.5" />
-                    <span>Dailies ({dailyReports.length})</span>
+                    <span>Dailies ({dailyReports.filter((r) => !(r as DailyReportRecord & { reviewed_at?: string | null }).reviewed_at).length})</span>
                   </button>
                   <button
                     type="button"
@@ -1459,7 +1459,7 @@ export default function AdminDashboardPage() {
                     }`}
                   >
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>Damage ({damageReports.length})</span>
+                    <span>Damage ({damageReports.filter((r) => !(r as DamageReportRecord & { reviewed_at?: string | null }).reviewed_at).length})</span>
                   </button>
                 </div>
 
