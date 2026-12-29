@@ -171,6 +171,47 @@ export default function SubcontractorJobsPage() {
 
         if (jobsRes.data) setAssignedJobs(jobsRes.data as AssignedJob[])
         if (bidsRes.data) setMyBids(bidsRes.data as unknown as SubBid[])
+      } else {
+        const assignedIds = new Set<string>()
+        const [{ data: jcaRows }, { data: workerRow }] = await Promise.all([
+          supabase
+            .from('job_crew_assignments')
+            .select('job_id')
+            .eq('profile_id', user.id),
+          supabase
+            .from('in_house_workers')
+            .select('id')
+            .eq('profile_id', user.id)
+            .maybeSingle(),
+        ])
+        ;(jcaRows || []).forEach((r: { job_id: string }) => {
+          if (r.job_id) assignedIds.add(r.job_id)
+        })
+        if (workerRow?.id) {
+          const { data: dayMembers } = await supabase
+            .from('job_crew_day_members')
+            .select('job_crew_days(job_id)')
+            .eq('worker_id', workerRow.id)
+            .is('released_at', null)
+          ;(dayMembers || []).forEach((row: { job_crew_days?: { job_id?: string } | { job_id?: string }[] | null }) => {
+            const jcd = row.job_crew_days
+            if (Array.isArray(jcd)) {
+              jcd.forEach((d) => d?.job_id && assignedIds.add(d.job_id))
+            } else if (jcd?.job_id) {
+              assignedIds.add(jcd.job_id)
+            }
+          })
+        }
+        if (assignedIds.size > 0) {
+          const { data: crewJobs } = await supabase
+            .from('jobs')
+            .select(
+              'id, title, description, location, job_city, job_state, estimated_budget, status'
+            )
+            .in('id', Array.from(assignedIds))
+            .order('created_at', { ascending: false })
+          if (crewJobs) setAssignedJobs(crewJobs as AssignedJob[])
+        }
       }
 
       setLoading(false)

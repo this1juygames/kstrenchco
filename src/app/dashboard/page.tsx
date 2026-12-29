@@ -261,7 +261,41 @@ export default function DashboardPage() {
     if (!profileIsInHouse && profile?.org_id) {
       jobsQuery = jobsQuery.eq('assigned_org_id', profile.org_id)
     } else {
-      jobsQuery = jobsQuery.in('status', ['In Progress', 'Open'])
+      const assignedIds = new Set<string>()
+      const [{ data: jcaRows }, { data: workerRow }] = await Promise.all([
+        supabase
+          .from('job_crew_assignments')
+          .select('job_id')
+          .eq('profile_id', user.id),
+        supabase
+          .from('in_house_workers')
+          .select('id')
+          .eq('profile_id', user.id)
+          .maybeSingle(),
+      ])
+      ;(jcaRows || []).forEach((r: { job_id: string }) => {
+        if (r.job_id) assignedIds.add(r.job_id)
+      })
+      if (workerRow?.id) {
+        const { data: dayMembers } = await supabase
+          .from('job_crew_day_members')
+          .select('job_crew_days(job_id)')
+          .eq('worker_id', workerRow.id)
+          .is('released_at', null)
+        ;(dayMembers || []).forEach((row: { job_crew_days?: { job_id?: string } | { job_id?: string }[] | null }) => {
+          const jcd = row.job_crew_days
+          if (Array.isArray(jcd)) {
+            jcd.forEach((d) => d?.job_id && assignedIds.add(d.job_id))
+          } else if (jcd?.job_id) {
+            assignedIds.add(jcd.job_id)
+          }
+        })
+      }
+      if (assignedIds.size > 0) {
+        jobsQuery = jobsQuery.in('id', Array.from(assignedIds))
+      } else {
+        jobsQuery = jobsQuery.in('id', ['00000000-0000-0000-0000-000000000000'])
+      }
     }
 
     const { data: jobsData } = await jobsQuery.limit(10)
