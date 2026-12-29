@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
   triggerErrorPopup,
@@ -94,6 +94,61 @@ export default function InHouseRosterTab({
   const [crewFilter, setCrewFilter] = useState('ALL')
   const [loginFilter, setLoginFilter] = useState<'ALL' | 'ADMIN_ONLY' | 'LINKED'>('ALL')
   const [showInactive, setShowInactive] = useState(false)
+
+  const [canTerminateWorker, setCanTerminateWorker] = useState(false)
+  const [terminatingId, setTerminatingId] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    ;(async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user || !active) return
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('full_name, email, is_super_admin')
+        .eq('id', user.id)
+        .single()
+      if (!active || !prof) return
+      const checkStr = `${prof.full_name || ''} ${prof.email || ''}`.toLowerCase()
+      const allowed =
+        Boolean(prof.is_super_admin) ||
+        checkStr.includes('kathy') ||
+        checkStr.includes('destiney') ||
+        checkStr.includes('destiny') ||
+        checkStr.includes('kyle')
+      setCanTerminateWorker(allowed)
+    })()
+    return () => { active = false }
+  }, [supabase])
+
+  const handleToggleActiveWorker = async (w: typeof workers[number], nextActive: boolean) => {
+    const label = nextActive
+      ? `Reactivate ${w.first_name} ${w.last_name}?`
+      : `Terminate / mark ${w.first_name} ${w.last_name} inactive? Their past reports and pay history will be kept.`
+    if (!window.confirm(label)) return
+
+    setTerminatingId(w.id)
+    const { error } = await supabase
+      .from('in_house_workers')
+      .update({ is_active: nextActive })
+      .eq('id', w.id)
+
+    if (error) {
+      triggerErrorPopup(error.message, nextActive ? 'Reactivate Failed' : 'Terminate Failed')
+      setTerminatingId(null)
+      return
+    }
+
+    if (w.profile_id) {
+      await supabase
+        .from('profiles')
+        .update({ is_active: nextActive })
+        .eq('id', w.profile_id)
+    }
+
+    setTerminatingId(null)
+    await onRefresh()
+  }
   const [showLegacyProfiles, setShowLegacyProfiles] = useState(false)
 
   const [editorOpen, setEditorOpen] = useState(false)
@@ -869,6 +924,24 @@ export default function InHouseRosterTab({
                     <Calendar className="w-3.5 h-3.5" />
                     <span>Assign</span>
                   </button>
+                      {canTerminateWorker && (
+                        <button
+                          type="button"
+                          disabled={terminatingId === w.id}
+                          onClick={() => handleToggleActiveWorker(w, !w.is_active)}
+                          className={`min-h-[38px] px-3 rounded-xl text-xs font-bold border transition disabled:opacity-50 ${
+                            w.is_active
+                              ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
+                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {terminatingId === w.id
+                            ? '...'
+                            : w.is_active
+                              ? 'Terminate'
+                              : 'Reactivate'}
+                        </button>
+                      )}
                 </div>
               </article>
             )
