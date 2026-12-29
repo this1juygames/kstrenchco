@@ -331,7 +331,7 @@ export default function AdminGlobalReportsPage() {
                 onClick={() => setActiveTab('daily')}
                 className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition ${
                   activeTab === 'daily'
-                    ? 'bg-brand text-white shadow-xs'
+                    ? 'bg-[#1560BD] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -452,14 +452,14 @@ export default function AdminGlobalReportsPage() {
               ).map((group) => (
                 <section key={group.key} className="space-y-2">
                   {/* Light-Blue Job Group Header Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-soft border border-brand-border px-4 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-2.5">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Briefcase className="w-4 h-4 text-brand shrink-0" />
+                      <Briefcase className="w-4 h-4 text-[#1560BD] shrink-0" />
                       <h2 className="text-sm font-extrabold text-slate-900 truncate">
                         {group.jobLabel}
                       </h2>
                     </div>
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-brand-border text-[11px] font-bold text-brand-text shrink-0">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-[#BFDBFE] text-[11px] font-bold text-[#1E40AF] shrink-0">
                       {group.reports.length} {group.reports.length === 1 ? "Report" : "Reports"}
                     </span>
                   </div>
@@ -479,10 +479,10 @@ export default function AdminGlobalReportsPage() {
                       return (
                         <article
                           key={r.id}
-                          className="bg-white border border-slate-200 hover:border-brand-border rounded-xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
+                          className="bg-white border border-slate-200 hover:border-[#BFDBFE] rounded-xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
                         >
                           <div className="flex items-start gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-lg bg-brand-soft border border-brand-border text-brand flex items-center justify-center shrink-0 mt-0.5">
+                            <div className="w-9 h-9 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[#1560BD] flex items-center justify-center shrink-0 mt-0.5">
                               {inHouse ? (
                                 <HardHat className="w-4 h-4" />
                               ) : (
@@ -494,7 +494,7 @@ export default function AdminGlobalReportsPage() {
                                 <span className="text-sm font-extrabold text-slate-900 truncate">
                                   Crew Lead: {r.foreman_name || "Unlisted"}
                                 </span>
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-brand-soft text-brand-text border border-brand-border">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]">
                                   {inHouse ? "In-House" : "Subcontractor"}
                                 </span>
                                 {r.crew_number && (
@@ -528,7 +528,7 @@ export default function AdminGlobalReportsPage() {
                               <button
                                 type="button"
                                 onClick={() => setSelectedDaily(r)}
-                                className="min-h-[38px] px-3.5 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                                className="min-h-[38px] px-3.5 rounded-lg bg-[#1560BD] hover:bg-[#104C97] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
                               >
                                 <FileText className="w-3.5 h-3.5" />
                                 <span>View / Print Report</span>
@@ -536,7 +536,7 @@ export default function AdminGlobalReportsPage() {
                               <button
                                 type="button"
                                 onClick={() => router.push("/admin/jobs")}
-                                className="min-h-[38px] px-3 rounded-lg bg-white border border-slate-200 hover:bg-brand-soft hover:border-brand-border text-slate-700 hover:text-brand-text text-xs font-bold flex items-center gap-1 transition"
+                                className="min-h-[38px] px-3 rounded-lg bg-white border border-slate-200 hover:bg-[#EFF6FF] hover:border-[#BFDBFE] text-slate-700 hover:text-[#1E40AF] text-xs font-bold flex items-center gap-1 transition"
                               >
                                 <Briefcase className="w-3.5 h-3.5" />
                                 <span>Jobs</span>
