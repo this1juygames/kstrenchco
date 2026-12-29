@@ -16,7 +16,7 @@ import {
 import DailyUnitReportForm from '@/components/reports/DailyUnitReportForm'
 import DamageReportForm from '@/components/reports/DamageReportForm'
 import ReportPdfModal from '@/components/reports/ReportPdfModal'
-import JobSharedFolderTab from '@/components/dashboard/JobSharedFolderTab'
+import JobSharedFolderTab, { JobFolderCountBadge } from '@/components/dashboard/JobSharedFolderTab'
 import { OUT_OF_TOWN_WAIVER_TEXT, resolve811Link } from '@/lib/legal/out-of-town-waiver'
 import {
   ArrowLeft,
@@ -41,9 +41,9 @@ const styles = {
   secondaryBtn:
     'min-h-[44px] px-3.5 py-2 rounded-lg border border-slate-300 bg-white active:bg-slate-100 md:hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition',
   mapsBtn:
-    'min-h-[44px] px-4 py-2 rounded-lg bg-amber-400 active:bg-amber-500 md:hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition',
+    'min-h-[44px] px-4 py-2 rounded-xl bg-white active:bg-slate-100 md:hover:bg-blue-50 border border-[#FCA5A5] text-[#1560BD] text-xs font-bold flex items-center gap-1.5 shadow-xs transition',
   primaryBtn:
-    'min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 active:bg-blue-700 md:hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition',
+    'min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1560BD] active:bg-[#0C356B] md:hover:bg-[#10468C] border border-[#FCA5A5] disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition',
   container: 'max-w-5xl mx-auto px-4 pt-5 space-y-5',
   card: 'bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-xs space-y-4',
 }
@@ -455,8 +455,8 @@ function ActiveJobWorkspaceContent() {
             </div>
 
             {job.estimated_budget != null && (
-              <span className="text-xs sm:text-sm font-extrabold text-blue-700 flex items-center">
-                <DollarSign className="w-4 h-4 text-amber-500" />
+              <span className="text-xs sm:text-sm font-extrabold text-[#1560BD] flex items-center">
+                <DollarSign className="w-4 h-4 text-[#1560BD]" />
                 Est. ${Number(job.estimated_budget).toLocaleString()}
               </span>
             )}
@@ -479,7 +479,7 @@ function ActiveJobWorkspaceContent() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   {job.ticket_811_number && (
-                    <span className="px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-xs font-extrabold">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold">
                       811 #{job.ticket_811_number}
                     </span>
                   )}
@@ -487,7 +487,7 @@ function ActiveJobWorkspaceContent() {
                     href={ticketInfo.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[40px] px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 border border-[#FCA5A5] text-[#1560BD] text-xs font-bold inline-flex items-center gap-1.5 transition"
                   >
                     <FileText className="w-4 h-4" />
                     <span>{ticketInfo.label} ↗</span>
@@ -518,13 +518,13 @@ function ActiveJobWorkspaceContent() {
             className={`rounded-xl border p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 ${
               jobWaiver.status === 'Signed'
                 ? 'bg-emerald-50 border-emerald-200'
-                : 'bg-amber-50 border-2 border-amber-400'
+                : 'bg-indigo-50/75 border border-[#FCA5A5]'
             }`}
           >
             <div className="space-y-0.5">
               <span
                 className={`text-[11px] font-extrabold uppercase tracking-wider ${
-                  jobWaiver.status === 'Signed' ? 'text-emerald-800' : 'text-amber-900'
+                  jobWaiver.status === 'Signed' ? 'text-emerald-800' : 'text-[#4F46E5]'
                 }`}
               >
                 {jobWaiver.status === 'Signed'
@@ -548,7 +548,7 @@ function ActiveJobWorkspaceContent() {
               className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold transition ${
                 jobWaiver.status === 'Signed'
                   ? 'bg-white border border-emerald-300 text-emerald-900 hover:bg-emerald-100'
-                  : 'bg-slate-900 hover:bg-slate-800 text-amber-300'
+                  : 'bg-[#1560BD] hover:bg-[#10468C] border border-[#FCA5A5] text-white'
               }`}
             >
               {jobWaiver.status === 'Signed' ? 'View Signed Waiver' : 'Review & Sign Waiver'}
@@ -568,7 +568,7 @@ function ActiveJobWorkspaceContent() {
             >
               <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
                     {job.job_number ? `Job ${String(job.job_number || '').trim().replace(/^#+/, '#')}` : job.title}
                   </span>
                   <h3 className="text-base font-extrabold">
@@ -688,8 +688,8 @@ function ActiveJobWorkspaceContent() {
               activeTab === 'folder' ? reportStyles.tabBtnActive : reportStyles.tabBtnIdle
             }
           >
-            <FolderOpen className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>Job Folder</span>
+            <FolderOpen className="w-4 h-4 text-[#1560BD] shrink-0" />
+            <span className="inline-flex items-center">Job Folder<JobFolderCountBadge jobId={job.id} /></span>
           </button>
         </nav>
 
@@ -799,8 +799,8 @@ function ActiveJobWorkspaceContent() {
                 />
               </div>
 
-              <label className="w-full min-h-[48px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition">
-                <Camera className="w-4 h-4 text-amber-300" />
+              <label className="w-full min-h-[48px] rounded-xl bg-[#1560BD] hover:bg-[#10468C] border border-[#FCA5A5] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition">
+                <Camera className="w-4 h-4 text-white" />
                 <span>
                   {uploadingPhoto ? 'Uploading Site Photo...' : 'Take Photo or Choose from Gallery'}
                 </span>
@@ -884,7 +884,7 @@ function ActiveJobWorkspaceContent() {
                   className="flex-1 min-h-[46px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
                 />
                 <button type="submit" disabled={sendingRfi} className={styles.primaryBtn}>
-                  <Send className="w-4 h-4 text-amber-300" />
+                  <Send className="w-4 h-4 text-white" />
                   <span>{sendingRfi ? 'Posting...' : 'Post RFI'}</span>
                 </button>
               </form>

@@ -193,7 +193,7 @@ export default function AdminSubcontractorDirectory() {
   } | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const notifyStatus = (msg: string | null) => {
-    notifyStatus(msg)
+    setStatusMsg(msg)
     if (!msg) return
     const clean = msg.replace(/^[✓⚠️]\s*/, "")
     if (msg.startsWith("⚠️") || msg.toLowerCase().startsWith("error")) {

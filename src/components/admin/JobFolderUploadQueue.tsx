@@ -52,7 +52,7 @@ const styles = {
   input:
     'w-full min-h-[44px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600',
   privacyPill:
-    'inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-bold text-amber-800',
+    'inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-[11px] font-bold text-[#4F46E5]',
   queueHeader: 'flex flex-wrap items-center justify-between gap-2 pt-1',
   queueList: 'space-y-2 max-h-72 overflow-y-auto pr-1',
   queueItem:

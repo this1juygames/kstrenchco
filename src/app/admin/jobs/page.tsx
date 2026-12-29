@@ -427,6 +427,7 @@ export default function AdminJobsPage() {
   }
 
   const [rosterTick, setRosterTick] = useState(0)
+  const [sharedCountsByJob, setSharedCountsByJob] = useState<Record<string, number>>({})
   const [rosterByJob, setRosterByJob] = useState<Record<string, RosterJobSummary>>({})
 
   const loadJobNotes = useCallback(async () => {
@@ -930,7 +931,7 @@ export default function AdminJobsPage() {
   const supabase = createClient()
 
   const loadJobsData = useCallback(async () => {
-    const [jobsRes, orgsRes, bidsRes, msgsRes, dailyRes, damageRes, waiversRes] = await Promise.all([
+    const [jobsRes, orgsRes, bidsRes, msgsRes, dailyRes, damageRes, waiversRes, sharesRes] = await Promise.all([
       supabase.from('jobs').select('*').order('created_at', { ascending: false }),
       supabase
         .from('organizations')
@@ -941,6 +942,7 @@ export default function AdminJobsPage() {
       supabase.from('daily_reports').select('*').order('created_at', { ascending: false }),
       supabase.from('damage_reports').select('*').order('created_at', { ascending: false }),
       supabase.from('job_waivers').select('*').order('sent_at', { ascending: false }),
+      supabase.from('job_packet_shares').select('job_id'),
     ])
 
     if (jobsRes.data) setJobs(jobsRes.data as JobRecord[])
@@ -950,6 +952,13 @@ export default function AdminJobsPage() {
     if (msgsRes.data) setMessages(msgsRes.data as MessageRecord[])
     if (dailyRes.data) setDailyReports(dailyRes.data as DailyReportRecord[])
     if (damageRes.data) setDamageReports(damageRes.data as DamageReportRecord[])
+    if (sharesRes.data) {
+      const counts: Record<string, number> = {}
+      for (const row of sharesRes.data as Array<{ job_id: string }>) {
+        counts[row.job_id] = (counts[row.job_id] || 0) + 1
+      }
+      setSharedCountsByJob(counts)
+    }
     await Promise.all([loadRosterSummary(), loadJobNotes()])
   }, [supabase, loadRosterSummary, loadJobNotes])
 
@@ -1872,6 +1881,16 @@ export default function AdminJobsPage() {
                               <FolderOpen className="w-3.5 h-3.5 shrink-0" />
                               <span>Open Job Folder</span>
                             </Link>
+
+                            {(sharedCountsByJob[job.id] || 0) > 0 && (
+                              <Link
+                                href={`/admin/jobs/${job.id}?tab=released`}
+                                className="w-fit min-h-[42px] px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-[#FCA5A5] text-[#4F46E5] text-xs font-bold inline-flex items-center gap-1.5 transition"
+                              >
+                                <Eye className="w-3.5 h-3.5 shrink-0" />
+                                <span>View Released Folder ({sharedCountsByJob[job.id]})</span>
+                              </Link>
+                            )}
 
                             <button
                               type="button"

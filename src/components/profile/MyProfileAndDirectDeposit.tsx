@@ -25,6 +25,7 @@ interface MyProfileAndDirectDepositProps {
   isInHouse: boolean
   orgId: string | null
   orgName?: string | null
+  sectionMode?: 'all' | 'profile' | 'deposit'
 }
 
 interface CrewAssignmentItem {
@@ -72,6 +73,7 @@ export default function MyProfileAndDirectDeposit({
   isInHouse,
   orgId,
   orgName,
+  sectionMode = 'all',
 }: MyProfileAndDirectDepositProps) {
   const supabase = createClient()
   const router = useRouter()

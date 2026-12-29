@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import {
   AlertCircle,
   ArrowLeft,
@@ -25,6 +25,7 @@ import { createClient } from '@/lib/supabase/client'
 import BlueprintViewerModal from '@/components/job-packets/BlueprintViewerModal'
 import JobFolderUploadQueue from '@/components/admin/JobFolderUploadQueue'
 import PageSharePickerModal from '@/components/admin/PageSharePickerModal'
+import JobSharedFolderTab from '@/components/dashboard/JobSharedFolderTab'
 import {
   JOB_PACKETS_BUCKET,
   type JobPacketFile,
@@ -62,19 +63,19 @@ const styles = {
     'inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-700 hover:text-blue-600 min-h-[40px] w-fit',
   container: 'max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5',
   headerCard:
-    'bg-white border border-slate-200 border-t-4 border-t-amber-400 rounded-2xl p-4 sm:p-6 shadow-sm space-y-3',
+    'bg-white border border-[#FCA5A5] border-t-4 border-t-[#1560BD] rounded-2xl p-4 sm:p-6 shadow-sm space-y-3',
   jobTitle: 'text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight',
   metaRow: 'flex flex-wrap items-center gap-2 text-xs text-slate-600',
   metaPill:
     'inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-1 font-semibold text-slate-700',
   adminPill:
-    'inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 font-bold text-amber-800',
+    'inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-1 font-bold text-[#4F46E5]',
   tabRow: 'flex items-center gap-2 border-b border-slate-200 overflow-x-auto',
   tabBase:
     'min-h-[46px] px-4 text-sm font-bold whitespace-nowrap border-b-2 transition flex items-center gap-2',
-  tabActive: 'border-blue-600 text-blue-700',
+  tabActive: 'border-[#1560BD] text-[#1560BD]',
   tabIdle: 'border-transparent text-slate-500 hover:text-slate-800',
-  card: 'bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4',
+  card: 'bg-white border border-[#FCA5A5] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4',
   toolbarRow:
     'flex flex-col sm:flex-row sm:items-center justify-between gap-3',
   breadcrumbRow: 'flex flex-wrap items-center gap-1 text-xs sm:text-sm',
@@ -96,13 +97,13 @@ const styles = {
   fileMeta: 'text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5',
   actionRow: 'flex flex-wrap items-center gap-2 shrink-0',
   btnPrimary:
-    'min-h-[44px] px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition',
+    'w-fit min-h-[44px] px-3.5 rounded-xl bg-[#1560BD] hover:bg-[#10468C] active:bg-[#0C356B] border border-[#FCA5A5] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition',
   btnShare:
-    'min-h-[44px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:bg-amber-500 disabled:opacity-50 text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition',
+    'w-fit min-h-[44px] px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-[#FCA5A5] disabled:opacity-50 text-[#4F46E5] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition',
   btnSecondary:
-    'min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50 text-slate-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition',
+    'w-fit min-h-[44px] px-3.5 rounded-xl border border-[#FCA5A5] bg-white hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition',
   btnDanger:
-    'min-h-[44px] min-w-[44px] px-2.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition',
+    'w-fit min-h-[44px] min-w-[44px] px-2.5 rounded-xl border border-[#FCA5A5] bg-white hover:bg-red-50 text-red-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition',
   shareCard:
     'rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3',
   recipientChip:
@@ -146,7 +147,17 @@ function AdminJobFolderInner() {
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
-  const [activeTab, setActiveTab] = useState<'master' | 'released'>('master')
+  const searchParams = useSearchParams()
+  const [activeTab, setActiveTab] = useState<'master' | 'released'>(() =>
+    searchParams.get('tab') === 'released' ? 'released' : 'master'
+  )
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab')
+    if (tabParam === 'released' || tabParam === 'master') {
+      setActiveTab(tabParam)
+    }
+  }, [searchParams])
   const [currentFolder, setCurrentFolder] = useState('')
   const [search, setSearch] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -463,7 +474,7 @@ function AdminJobFolderInner() {
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 p-6">
-        <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
+        <Loader2 className="w-7 h-7 animate-spin text-[#1560BD]" />
         <p className="text-sm font-semibold text-slate-600">
           Loading job folder workspace…
         </p>
@@ -659,7 +670,7 @@ function AdminJobFolderInner() {
                       onClick={() => setCurrentFolder(folder.path)}
                       className={styles.folderBtn}
                     >
-                      <Folder className="w-5 h-5 text-amber-500 shrink-0" />
+                      <Folder className="w-5 h-5 text-[#1560BD] shrink-0" />
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-slate-900 truncate">
                           {folder.name}
@@ -715,7 +726,7 @@ function AdminJobFolderInner() {
                                   {releasedCount === 1 ? 'packet' : 'packets'}
                                 </span>
                               ) : (
-                                <span className="text-amber-700 font-semibold">
+                                <span className="text-[#4F46E5] font-semibold">
                                   Admin Only
                                 </span>
                               )}
@@ -780,108 +791,28 @@ function AdminJobFolderInner() {
           </div>
         ) : (
           <section className={styles.card}>
-            {shares.length === 0 ? (
-              <div className={styles.emptyBox}>
-                No pages or files released to crews or subcontractors yet. Open
-                the <strong>Master Folder</strong> tab and tap{' '}
-                <strong>Release Pages</strong> on any PDF blueprint.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {shares.map((share) => {
-                  const recs = recipientsByShare[share.id] || []
-                  const source = share.source_file_id
-                    ? files.find((f) => f.id === share.source_file_id) || null
-                    : null
-                  const isBusy = busyId === share.id
-                  return (
-                    <div key={share.id} className={styles.shareCard}>
-                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                              {share.label}
-                            </h3>
-                            <span className={styles.revBadge}>
-                              Rev {share.revision}
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-600">
-                            {formatPagesBadge(
-                              share.selected_pages,
-                              share.page_count
-                            )}{' '}
-                            • {formatBytes(share.file_size)} • Updated{' '}
-                            {new Date(share.updated_at).toLocaleDateString()}
-                          </p>
-                          {share.notes && (
-                            <p className="text-xs text-slate-700 italic">
-                              &ldquo;{share.notes}&rdquo;
-                            </p>
-                          )}
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {recs.map((r) => (
-                              <span key={r.id} className={styles.recipientChip}>
-                                {formatRecipientChip(r)}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className={styles.actionRow}>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleOpenShare(share)}
-                            className={styles.btnPrimary}
-                          >
-                            {isBusy ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                            ) : (
-                              <Eye className="w-4 h-4" />
-                            )}
-                            <span>View</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handlePrintShare(share)}
-                            className={styles.btnSecondary}
-                          >
-                            <Printer className="w-4 h-4" />
-                            <span className="hidden sm:inline">Print</span>
-                          </button>
-
-                          {source && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => setShareSourceFile(source)}
-                              className={styles.btnShare}
-                            >
-                              <Share2 className="w-4 h-4" />
-                              <span>Update</span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleRevokeShare(share)}
-                            className={styles.btnDanger}
-                            title="Revoke access"
-                            aria-label={`Revoke ${share.label}`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+            <JobSharedFolderTab
+              jobId={jobId}
+              sharesOverride={shares}
+              isAdminView
+              recipientsByShare={recipientsByShare}
+              formatRecipientChip={formatRecipientChip}
+              busyShareId={busyId}
+              onRefresh={() => loadWorkspace(true)}
+              canUpdateShare={(share) =>
+                Boolean(
+                  share.source_file_id &&
+                    files.some((f) => f.id === share.source_file_id)
+                )
+              }
+              onUpdateShare={(share) => {
+                const source = share.source_file_id
+                  ? files.find((f) => f.id === share.source_file_id) || null
+                  : null
+                if (source) setShareSourceFile(source)
+              }}
+              onRevokeShare={(share) => void handleRevokeShare(share)}
+            />
           </section>
         )}
       </main>
