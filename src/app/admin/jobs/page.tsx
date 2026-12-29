@@ -1817,7 +1817,7 @@ export default function AdminJobsPage() {
                       'w-full min-h-[78px] py-4 relative transition ' +
                       (isExpanded
                         ? 'px-14 sm:px-40 rounded-t-[15px] flex flex-col items-center justify-center gap-1 text-center '
-                        : 'pl-4 pr-12 sm:pl-8 sm:pr-16 rounded-[15px] flex flex-col sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center justify-center gap-1.5 sm:gap-4 text-left ') +
+                        : 'pl-4 pr-12 sm:pl-6 sm:pr-12 rounded-[15px] flex flex-col sm:grid sm:grid-cols-[minmax(150px,auto)_auto_1fr] sm:items-center justify-center gap-1.5 sm:gap-4 text-left ') +
                       tone.pillBg
                     }
                   >
@@ -1828,7 +1828,7 @@ export default function AdminJobsPage() {
                       {!isExpanded && (
                         <span
                           className={
-                            'inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 self-start sm:self-auto sm:justify-self-center sm:min-w-[104px] ' +
+                            'inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 self-start sm:self-auto sm:justify-self-start sm:ml-6 sm:mr-6 sm:min-w-[104px] ' +
                             tone.badge
                           }
                         >
