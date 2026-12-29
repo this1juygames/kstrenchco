@@ -97,6 +97,8 @@ export default function InHouseRosterTab({
 
   const [canTerminateWorker, setCanTerminateWorker] = useState(false)
   const [terminatingId, setTerminatingId] = useState<string | null>(null)
+  const [showTerminateBar, setShowTerminateBar] = useState(false)
+  const [terminateReason, setTerminateReason] = useState('')
 
   useEffect(() => {
     let active = true
@@ -121,16 +123,40 @@ export default function InHouseRosterTab({
     return () => { active = false }
   }, [supabase])
 
-  const handleToggleActiveWorker = async (w: typeof workers[number], nextActive: boolean) => {
-    const label = nextActive
-      ? `Reactivate ${w.first_name} ${w.last_name}?`
-      : `Terminate / mark ${w.first_name} ${w.last_name} inactive? Their past reports and pay history will be kept.`
-    if (!window.confirm(label)) return
+  const getTerminationInfo = (notesText: string | null | undefined) => {
+    if (!notesText) return null
+    const matches = Array.from(notesText.matchAll(/\[TERMINATED\s+(\d{4}-\d{2}-\d{2})\]\s*(.*)/gi))
+    if (matches.length === 0) return null
+    const last = matches[matches.length - 1]
+    const dateStr = last[1]
+    const reason = (last[2] || '').trim() || 'No reason recorded'
+    const termDate = new Date(dateStr + 'T00:00:00Z')
+    const deleteDate = new Date(termDate.getTime() + 180 * 24 * 60 * 60 * 1000)
+    const daysLeft = Math.max(0, Math.ceil((deleteDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+    return {
+      date: dateStr,
+      reason,
+      deleteDate: deleteDate.toISOString().slice(0, 10),
+      daysLeft,
+    }
+  }
 
+  const handleToggleActiveWorker = async (
+    w: typeof workers[number],
+    nextActive: boolean,
+    reason?: string
+  ) => {
     setTerminatingId(w.id)
+    const today = new Date().toISOString().slice(0, 10)
+    const cleanReason = (reason || '').trim()
+    const appendedNote = nextActive
+      ? `[REACTIVATED ${today}]${cleanReason ? ` ${cleanReason}` : ''}`
+      : `[TERMINATED ${today}]${cleanReason ? ` ${cleanReason}` : ' No reason recorded'}`
+    const nextNotes = w.notes ? `${w.notes}\n${appendedNote}` : appendedNote
+
     const { error } = await supabase
       .from('in_house_workers')
-      .update({ is_active: nextActive })
+      .update({ is_active: nextActive, notes: nextNotes })
       .eq('id', w.id)
 
     if (error) {
@@ -147,6 +173,10 @@ export default function InHouseRosterTab({
     }
 
     setTerminatingId(null)
+    setShowTerminateBar(false)
+    setTerminateReason('')
+    setIsActive(nextActive)
+    setNotes(nextNotes)
     await onRefresh()
   }
   const [showLegacyProfiles, setShowLegacyProfiles] = useState(false)
@@ -582,7 +612,7 @@ export default function InHouseRosterTab({
   const visibleWorkers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
     return workers.filter((w) => {
-      if (!showInactive && !w.is_active) return false
+      if (!w.is_active) return false
       if (roleFilter === 'UNASSIGNED' && w.role_title) return false
       if (roleFilter !== 'ALL' && roleFilter !== 'UNASSIGNED' && w.role_title !== roleFilter) {
         return false
@@ -924,24 +954,6 @@ export default function InHouseRosterTab({
                     <Calendar className="w-3.5 h-3.5" />
                     <span>Assign</span>
                   </button>
-                      {canTerminateWorker && (
-                        <button
-                          type="button"
-                          disabled={terminatingId === w.id}
-                          onClick={() => handleToggleActiveWorker(w, !w.is_active)}
-                          className={`min-h-[38px] px-3 rounded-xl text-xs font-bold border transition disabled:opacity-50 ${
-                            w.is_active
-                              ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
-                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-                          }`}
-                        >
-                          {terminatingId === w.id
-                            ? '...'
-                            : w.is_active
-                              ? 'Terminate'
-                              : 'Reactivate'}
-                        </button>
-                      )}
                 </div>
               </article>
             )
@@ -1407,7 +1419,79 @@ export default function InHouseRosterTab({
                 </div>
               )}
 
-              <div className="flex items-center gap-2.5 pt-2">
+              
+              {canTerminateWorker && editingWorker && (
+                <div className="mt-4 pt-4 border-t border-slate-200 space-y-2.5">
+                  {!showTerminateBar ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTerminateReason('')
+                        setShowTerminateBar(true)
+                      }}
+                      className={`w-full min-h-[40px] px-4 rounded-xl text-xs font-bold border transition ${
+                        editingWorker.is_active
+                          ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {editingWorker.is_active
+                        ? 'Terminate / Move to Terminations'
+                        : 'Reactivate Worker'}
+                    </button>
+                  ) : (
+                    <div className="rounded-xl border border-red-200 bg-red-50/70 p-3 space-y-2.5">
+                      <p className="text-xs font-extrabold text-red-800">
+                        {editingWorker.is_active
+                          ? 'Reason for termination / leaving (auto-deletes in 6 months):'
+                          : 'Optional note for reactivating worker:'}
+                      </p>
+                      <input
+                        type="text"
+                        value={terminateReason}
+                        onChange={(e) => setTerminateReason(e.target.value)}
+                        placeholder="e.g., Fired, Quit, No-call no-show, Seasonal..."
+                        className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-white border border-red-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-red-400"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowTerminateBar(false)
+                            setTerminateReason('')
+                          }}
+                          className="min-h-[34px] px-3 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={terminatingId === editingWorker.id}
+                          onClick={() =>
+                            handleToggleActiveWorker(
+                              editingWorker,
+                              !editingWorker.is_active,
+                              terminateReason
+                            )
+                          }
+                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-bold text-white transition disabled:opacity-50 ${
+                            editingWorker.is_active
+                              ? 'bg-red-600 hover:bg-red-700'
+                              : 'bg-emerald-600 hover:bg-emerald-700'
+                          }`}
+                        >
+                          {terminatingId === editingWorker.id
+                            ? 'Saving...'
+                            : editingWorker.is_active
+                              ? 'Confirm Terminate'
+                              : 'Confirm Reactivate'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+<div className="flex items-center gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditorOpen(false)}
@@ -1520,6 +1604,82 @@ export default function InHouseRosterTab({
             </div>
           </div>
         </div>
+      )}
+    
+      {workers.filter((w) => !w.is_active).length > 0 && (
+        <section className="mt-8 pt-6 border-t border-slate-200 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900">
+                Terminations ({workers.filter((w) => !w.is_active).length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Former workers are kept here with their reason for leaving. Profiles auto-delete 6 months after termination unless reactivated.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {workers
+              .filter((w) => !w.is_active)
+              .map((w) => {
+                const info = getTerminationInfo(w.notes)
+                return (
+                  <div
+                    key={w.id}
+                    className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-extrabold text-slate-900">
+                            {w.first_name} {w.last_name}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {w.role_title || 'Role not set'}
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-[10px] font-extrabold uppercase shrink-0">
+                          Terminated
+                        </span>
+                      </div>
+
+                      <div className="rounded-xl bg-red-50/70 border border-red-100 p-2.5 space-y-1">
+                        <p className="text-[11px] font-bold text-red-800">
+                          Reason: {info ? info.reason : 'No reason recorded'}
+                        </p>
+                        {info && (
+                          <p className="text-[10px] text-red-600">
+                            Terminated {info.date} • Auto-deletes {info.deleteDate} ({info.daysLeft}d left)
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(w)}
+                        className="flex-1 min-h-[36px] px-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition"
+                      >
+                        Open / Edit Profile
+                      </button>
+                      {canTerminateWorker && (
+                        <button
+                          type="button"
+                          disabled={terminatingId === w.id}
+                          onClick={() => handleToggleActiveWorker(w, true, 'Rehired')}
+                          className="min-h-[36px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50"
+                        >
+                          {terminatingId === w.id ? '...' : 'Reactivate'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+          </div>
+        </section>
       )}
     </div>
   )
