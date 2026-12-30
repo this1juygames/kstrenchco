@@ -1817,18 +1817,24 @@ export default function AdminJobsPage() {
                       'w-full min-h-[78px] py-4 relative transition ' +
                       (isExpanded
                         ? 'px-14 sm:px-40 rounded-t-[15px] flex flex-col items-center justify-center gap-1 text-center '
-                        : 'pl-4 pr-12 sm:pl-6 sm:pr-12 rounded-[15px] flex flex-col sm:grid sm:grid-cols-[1fr_130px_1fr] sm:items-center justify-center gap-1.5 sm:gap-8 lg:gap-12 text-left ') +
+                        : 'pl-4 pr-12 sm:pl-6 sm:pr-14 rounded-[15px] flex flex-col sm:grid sm:grid-cols-[1fr_120px_1fr] sm:items-center justify-center gap-1.5 sm:gap-4 text-left ') +
                       tone.pillBg
                     }
                   >
                     <span className={isExpanded ? 'inline-flex flex-wrap items-center justify-center gap-2' : 'contents'}>
-                      <span className={'sm:justify-self-center sm:w-[116px] sm:justify-self-start text-base sm:text-lg font-extrabold tracking-tight break-words min-w-0 truncate sm:whitespace-normal ' + (normStatus === 'In_Progress' ? 'text-white' : 'text-slate-900')}>
+                      <span
+                        className={
+                          'text-base sm:text-lg font-extrabold tracking-tight min-w-0 ' +
+                          (isExpanded ? '' : 'sm:justify-self-start sm:text-left whitespace-nowrap truncate ') +
+                          (normStatus === 'In_Progress' ? 'text-white' : 'text-slate-900')
+                        }
+                      >
                         {jobHeading}
                       </span>
                       {!isExpanded && (
                         <span
                           className={
-                            'inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 self-start sm:self-auto sm:justify-self-center sm:w-[110px] ' +
+                            'inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 self-start sm:self-auto sm:justify-self-center sm:w-[112px] ' +
                             tone.badge
                           }
                         >
@@ -1837,7 +1843,13 @@ export default function AdminJobsPage() {
                         </span>
                       )}
                     </span>
-                    <span className={'text-xs sm:text-[13px] font-medium break-words ' + tone.subtext}>
+                    <span
+                      className={
+                        'text-xs sm:text-[13px] font-medium break-words ' +
+                        (isExpanded ? '' : 'sm:justify-self-end sm:text-right ') +
+                        tone.subtext
+                      }
+                    >
                       {isExpanded && hasDistinctTitle ? cleanTitle : collapsedLine2}
                     </span>
                     {isExpanded && (
