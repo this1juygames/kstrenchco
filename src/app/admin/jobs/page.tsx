@@ -1822,7 +1822,7 @@ export default function AdminJobsPage() {
                     }
                   >
                     <span className={isExpanded ? 'inline-flex flex-wrap items-center justify-center gap-2' : 'contents'}>
-                      <span className={'sm:justify-self-start text-base sm:text-lg font-extrabold tracking-tight break-words min-w-0 truncate sm:whitespace-normal ' + (normStatus === 'In_Progress' ? 'text-white' : 'text-slate-900')}>
+                      <span className={'sm:justify-self-center sm:w-[110px] sm:justify-self-start text-base sm:text-lg font-extrabold tracking-tight break-words min-w-0 truncate sm:whitespace-normal ' + (normStatus === 'In_Progress' ? 'text-white' : 'text-slate-900')}>
                         {jobHeading}
                       </span>
                       {!isExpanded && (
