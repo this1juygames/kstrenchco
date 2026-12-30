@@ -59,7 +59,7 @@ const styles = {
   textInput:
     'w-full min-h-[44px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#1560BD] focus:ring-2 focus:ring-[#1560BD]/15 transition',
   jobCard:
-    'bg-white border border-[#FCA5A5] rounded-2xl shadow-sm hover:shadow-md relative transition-all',
+    'bg-white border border-[#FCA5A5] rounded-3xl shadow-sm hover:shadow-md relative transition-all',
   statusBadge:
     'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border',
 }
@@ -1816,8 +1816,8 @@ export default function AdminJobsPage() {
                     className={
                       'w-full min-h-[78px] py-4 relative transition ' +
                       (isExpanded
-                        ? 'px-14 sm:px-40 rounded-t-[15px] flex flex-col items-center justify-center gap-1 text-center '
-                        : 'pl-4 pr-12 sm:pl-6 sm:pr-14 rounded-[15px] flex flex-col sm:grid sm:grid-cols-[1fr_120px_1fr] sm:items-center justify-center gap-1.5 sm:gap-4 text-left ') +
+                        ? 'px-14 sm:px-40 rounded-t-[23px] flex flex-col items-center justify-center gap-1 text-center '
+                        : 'pl-4 pr-12 sm:pl-6 sm:pr-14 rounded-[23px] flex flex-col sm:grid sm:grid-cols-[1fr_120px_1fr] sm:items-center justify-center gap-1.5 sm:gap-4 text-left ') +
                       tone.pillBg
                     }
                   >
