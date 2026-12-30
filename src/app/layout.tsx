@@ -20,9 +20,18 @@ const dancingScript = Dancing_Script({
 });
 
 export const metadata: Metadata = {
-  title: "K.S. Trenchco Portal",
-  description:
-    "Subcontractor onboarding, compliance vault, bidding, and field operations",
+  title: "K.S Trenchco Command Portal",
+  description: "Internal operations, jobs, and crew management.",
+  openGraph: {
+    title: "K.S Trenchco Command Portal",
+    description: "Internal operations, jobs, and crew management.",
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "K.S Trenchco Command Portal",
+    description: "Internal operations, jobs, and crew management.",
+  },
 };
 
 export const viewport: Viewport = {
