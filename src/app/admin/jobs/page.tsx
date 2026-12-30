@@ -1817,12 +1817,12 @@ export default function AdminJobsPage() {
                       'w-full min-h-[78px] py-4 relative transition ' +
                       (isExpanded
                         ? 'px-14 sm:px-40 rounded-t-[15px] flex flex-col items-center justify-center gap-1 text-center '
-                        : 'pl-4 pr-12 sm:pl-6 sm:pr-12 rounded-[15px] flex flex-col sm:grid sm:grid-cols-[1fr_120px_1fr] sm:items-center justify-center gap-1.5 sm:gap-4 text-left ') +
+                        : 'pl-4 pr-12 sm:pl-6 sm:pr-12 rounded-[15px] flex flex-col sm:grid sm:grid-cols-[1fr_130px_1fr] sm:items-center justify-center gap-1.5 sm:gap-8 lg:gap-12 text-left ') +
                       tone.pillBg
                     }
                   >
                     <span className={isExpanded ? 'inline-flex flex-wrap items-center justify-center gap-2' : 'contents'}>
-                      <span className={'sm:justify-self-center sm:w-[110px] sm:justify-self-start text-base sm:text-lg font-extrabold tracking-tight break-words min-w-0 truncate sm:whitespace-normal ' + (normStatus === 'In_Progress' ? 'text-white' : 'text-slate-900')}>
+                      <span className={'sm:justify-self-center sm:w-[116px] sm:justify-self-start text-base sm:text-lg font-extrabold tracking-tight break-words min-w-0 truncate sm:whitespace-normal ' + (normStatus === 'In_Progress' ? 'text-white' : 'text-slate-900')}>
                         {jobHeading}
                       </span>
                       {!isExpanded && (
